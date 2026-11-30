@@ -50,6 +50,7 @@ from .remote_settings import apply_remote_settings, fetch_remote_settings
 from .report import build_report
 from .screener import screen, select
 from .supabase_sync import sync_docs
+from .themes import refresh_themes
 from .universe import build_instruments, load_universe, prefilter
 
 log = logging.getLogger(__name__)
@@ -220,6 +221,7 @@ def trading_run(env: Env, now, today, force, llm, refresh, fetch, fetch_hist=fet
     mode = "trading"
 
     export_dashboard(cfg, env.root, env.ledgers, j, store, today, universe)
+    refresh_themes(cfg, env.root, today)                 # onglet « Domaines » (au plus une fois par jour)
     sync_dashboard(env, warnings)
     return RunResult(mode, *daily_message(env, h, snaps, executions, entry, mode), warnings, report)
 
@@ -433,6 +435,7 @@ def veille_run(env: Env, now, today, force, llm, fetch, fetch_hist=fetch_history
     warnings += entry["errors"]
     if env.agents.last_snapshot_date():
         export_dashboard(cfg, env.root, env.ledgers, j, store, env.agents.last_snapshot_date(), universe)
+        refresh_themes(cfg, env.root, today)
         sync_dashboard(env, warnings)
     summary = (entry.get("news_analysis") or {}).get("summary", "")
     return RunResult("veille", f"PEA sim : veille du {today}", summary[:500], warnings)

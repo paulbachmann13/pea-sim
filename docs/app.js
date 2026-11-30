@@ -1,6 +1,6 @@
 ﻿"use strict";
 
-const APP_VERSION = "2.5.0";        // à garder identique à VERSION dans sw.js
+const APP_VERSION = "2.6.0";        // à garder identique à VERSION dans sw.js
 const SUPABASE = {
   url: "https://gwsomltfixhoikwkpqmd.supabase.co",
   key: "sb_publishable_ZtC6h8l38XYDa8WXo1-Zmw_tIrTIhmh",   // clé publique, lecture seule

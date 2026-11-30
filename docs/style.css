@@ -157,3 +157,17 @@ pre.md { white-space: pre-wrap; font: inherit; margin: 0; }
 .update[hidden] { display: none; }
 .update button { border: 0; border-radius: 8px; padding: 7px 12px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
 .chart text.bar-val { fill: var(--text, currentColor); font-size: 9px; }
+
+/* Onglet Domaines */
+.th-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 14px; margin: 10px 0; }
+.th-row { border-top: 1px solid var(--line); padding: 8px 0; }
+.th-row summary { list-style: none; cursor: pointer; color: inherit; margin: 0; }
+.th-row summary::-webkit-details-marker { display: none; }
+.th-head { display: flex; align-items: baseline; gap: 8px; }
+.th-rank { width: 1.4em; color: var(--muted); font-size: .8rem; }
+.th-name { flex: 1; font-weight: 600; }
+.th-bar { height: 6px; background: var(--chip); border-radius: 4px; margin: 5px 0 2px 1.4em; overflow: hidden; }
+.th-bar i { display: block; height: 100%; border-radius: 4px; }
+.th-bar i.up { background: var(--pos); } .th-bar i.down { background: var(--neg); }
+.th-spark { width: 100%; height: auto; display: block; margin: 8px 0 2px; }
+.th-legend span { margin-right: 12px; }
