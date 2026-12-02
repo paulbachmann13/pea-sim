@@ -79,6 +79,14 @@ simulation:
   random_picks: 4
   random_large_picks: 20             # 2e portefeuille aléatoire, plus diversifié (grille low-cost, pas de limite d'ordres)
 
+# --- Livret A (comparaison « et si l'argent était resté sur un livret ? ») ---------
+livret_a:
+  # Taux annuels réglementaires en % (source : Banque de France / info.gouv.fr). À compléter à chaque changement
+  # (révision au 1er février et au 1er août).
+  rates:
+    - {from: "2026-02-01", rate: 1.5}
+    - {from: "2026-08-01", rate: 1.7}
+
 # --- Alertes (e-mail SMTP et/ou push ntfy) -----------------------------------
 # Envoyées seulement en cas de problème (run planté, agent en erreur, données manquantes…)
 # et pour le rapport final. Adresse et mot de passe à définir dans local.yaml (non versionné).

@@ -154,7 +154,7 @@ def test_full_simulation(sim):
     report = json.loads((root / "journal" / "rapport-mois-1.json").read_text(encoding="utf-8"))
     assert report["analysis"]["verdict"] == "v" and report["month"] == 1
     assert report["stats"]["as_of"] == "2026-12-16"
-    assert set(report["stats"]["books"]) == set(daily.BOOKS)
+    assert set(report["stats"]["books"]) == set(daily.BOOKS) | {"livret_a"}
     assert (root / "journal" / "rapport-mois-1.md").read_text(encoding="utf-8").startswith("# Bilan du mois 1")
     assert env.journal.load_pending() is not None                   # les ordres du lendemain sont bien préparés
     assert json.loads((root / "journal" / "2026-12-16.json").read_text(encoding="utf-8"))["milestone"] == 1
@@ -165,7 +165,7 @@ def test_full_simulation(sim):
     assert (root / "docs" / "data" / "report.json").exists()
 
     summary = json.loads((root / "docs" / "data" / "summary.json").read_text(encoding="utf-8"))
-    assert set(summary["books"]) == set(daily.BOOKS) and summary["books"]["agents"]["series"]
+    assert set(summary["books"]) == set(daily.BOOKS) | {"livret_a"} and summary["books"]["agents"]["series"]
     orders = json.loads((root / "docs" / "data" / "orders.json").read_text(encoding="utf-8"))
     assert orders["fills"][0]["thesis"] == "thèse AAA.PA"
     assert (root / "docs" / "data" / "report.json").exists()

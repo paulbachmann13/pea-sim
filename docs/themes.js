@@ -2,8 +2,8 @@
 // Les données (clôtures hebdomadaires en euros de ~6 grandes entreprises par domaine) viennent de themes.json ;
 // la performance d'un domaine = panier à parts égales acheté au début de la période choisie.
 const TH_HORIZONS = [["1m", "1 mois", 1], ["3m", "3 mois", 3], ["6m", "6 mois", 6], ["1y", "1 an", 12], ["2y", "2 ans", 24]];
-const th = { data: null, horizon: "6m", loading: false, error: null, open: new Set() };
-try { th.horizon = localStorage.getItem("th-horizon") || "6m"; } catch { /* stockage indisponible : on garde 6 mois */ }
+const th = { data: null, horizon: "6m", agg: "mean", loading: false, error: null, open: new Set() };
+try { th.horizon = localStorage.getItem("th-horizon") || "6m"; th.agg = localStorage.getItem("th-agg") || "mean"; } catch { /* stockage indisponible : on garde 6 mois */ }
 
 function thStart(dates, months) {          // dernier index dont la date est <= (dernière date − `months` mois), sinon 0
   const end = new Date(dates.at(-1)); end.setMonth(end.getMonth() - months);
@@ -20,7 +20,11 @@ function thBasket(stocks, i0, n) {
   const out = [];
   for (let i = i0; i < n; i++) {
     const vals = ok.map((s) => (s.s[i] ?? s.s.slice(0, i + 1).reverse().find((v) => v != null)) / s.s[i0] * 100);
-    out.push(vals.reduce((a, b) => a + b, 0) / vals.length);
+    if (th.agg === "median") {            // médiane : un titre extrême (ex. +400 %) ne tire plus tout le domaine
+      vals.sort((a, b) => a - b);
+      const h = vals.length >> 1;
+      out.push(vals.length % 2 ? vals[h] : (vals[h - 1] + vals[h]) / 2);
+    } else out.push(vals.reduce((a, b) => a + b, 0) / vals.length);
   }
   return { series: out, perf: out.at(-1) - 100, used: ok.length };
 }
@@ -84,9 +88,11 @@ function renderThemes() {
         <td class="num ${cls(s.p ?? 0)}">${s.p == null ? "–" : pct(s.p)}</td></tr>`).join("")}</table></div></details>`;
   }).join("");
   el.innerHTML = `<div class="card"><div class="card-head"><h2>Domaines</h2><span class="muted small">au ${fmtDate(d.as_of)}</span></div>
-    <p class="small muted">Quels secteurs montent ou descendent ? Chaque domaine est un panier de 6 grandes entreprises à parts égales,
-    cours en euros. Lecture seule : ce n'est pas un conseil d'achat.</p>
+    <p class="small muted">Quels secteurs montent ou descendent ? Chaque domaine est un panier de 6 grandes entreprises (à parts égales,
+    ou la valeur médiane au choix), cours en euros. Lecture seule : ce n'est pas un conseil d'achat.</p>
     <div class="seg" id="th-seg">${chips}</div>
+    <div class="seg" id="th-agg"><button data-a="mean" class="${th.agg === "mean" ? "on" : ""}">Parts égales</button>
+      <button data-a="median" class="${th.agg === "median" ? "on" : ""}">Médiane (sans titre extrême)</button></div>
     <div class="th-sum"><div><div class="muted small">${esc(d.reference.name)}</div><b class="${cls(ref ?? 0)}">${ref == null ? "–" : pct(ref)}</b></div>
       <div><div class="muted small">Meilleur domaine</div><b class="pos">${esc(best.t.name)}</b> <span class="small">${sgn(best.perf)} %</span></div>
       <div><div class="muted small">Plus faible</div><b class="neg">${esc(worst.t.name)}</b> <span class="small">${sgn(worst.perf)} %</span></div></div>
@@ -94,6 +100,11 @@ function renderThemes() {
   el.querySelectorAll("#th-seg button").forEach((b) => b.addEventListener("click", () => {
     th.horizon = b.dataset.h;
     try { localStorage.setItem("th-horizon", th.horizon); } catch { /* sans importance */ }
+    renderThemes();
+  }));
+  el.querySelectorAll("#th-agg button").forEach((b) => b.addEventListener("click", () => {
+    th.agg = b.dataset.a;
+    try { localStorage.setItem("th-agg", th.agg); } catch { /* sans importance */ }
     renderThemes();
   }));
   el.querySelectorAll("details.th-row").forEach((x) => x.addEventListener("toggle", () => {

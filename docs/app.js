@@ -1,12 +1,12 @@
 ﻿"use strict";
 
-const APP_VERSION = "2.6.0";        // à garder identique à VERSION dans sw.js
+const APP_VERSION = "2.7.0";        // à garder identique à VERSION dans sw.js
 const SUPABASE = {
   url: "https://gwsomltfixhoikwkpqmd.supabase.co",
   key: "sb_publishable_ZtC6h8l38XYDa8WXo1-Zmw_tIrTIhmh",   // clé publique, lecture seule
 };
-const ORDER = ["agents", "benchmark", "random", "random_large", "agents_lowcost"];
-const SHORT = { agents: "Équipe", agents_lowcost: "Équipe low-cost", benchmark: "ETF Monde", random: "Aléatoire", random_large: "Aléatoire large" };
+const ORDER = ["agents", "benchmark", "livret_a", "random", "random_large", "agents_lowcost"];
+const SHORT = { agents: "Équipe", agents_lowcost: "Équipe low-cost", benchmark: "ETF Monde", random: "Aléatoire", random_large: "Aléatoire large", livret_a: "Livret A" };
 const state = {};
 
 // --- Utilitaires -------------------------------------------------------------
@@ -166,6 +166,7 @@ function renderKpis() {
     ["vs ETF Monde", `<span class="${cls(gap("benchmark"))}">${pct(gap("benchmark"))}</span>`, `ETF ${pct(ret(b.benchmark))}`],
     ["vs Aléatoire", `<span class="${cls(gap("random"))}">${pct(gap("random"))}</span>`,
       `4 titres ${pct(ret(b.random))}` + (b.random_large ? ` · 20 titres ${pct(ret(b.random_large))}` : "")],
+    ...(b.livret_a ? [["vs Livret A", `<span class="${cls(gap("livret_a"))}">${pct(gap("livret_a"))}</span>`, `${esc(b.livret_a.label)} ${pct(ret(b.livret_a))}`]] : []),
     ["Frais payés", eur(a.fees), `low-cost : ${eur(b.agents_lowcost.fees)}`],
   ];
   $("#kpis").innerHTML = cards.map(([l, v, s]) =>
@@ -562,7 +563,7 @@ function renderLessons() {
 // Progression mois par mois : rendement du mois (hors versements) de l'équipe, de l'ETF Monde et du hasard
 function monthlyCard(months) {
   if (!months?.length) return "";
-  const KEYS = [["agents", "Équipe"], ["benchmark", "ETF Monde"], ["random_large", "Aléatoire large"]];
+  const KEYS = [["agents", "Équipe"], ["benchmark", "ETF Monde"], ["random_large", "Aléatoire large"], ["livret_a", "Livret A"]];
   const W = Math.max(280, $("#tab-report").clientWidth - 40), H = 190, T = 22, B = 30, L = 8, R = 8;
   const vals = months.flatMap((m) => KEYS.map(([k]) => m.books[k] ?? 0)).concat(0);
   let hi = Math.max(...vals), lo = Math.min(...vals);
@@ -606,6 +607,9 @@ function renderReport() {
   $("#tab-report").innerHTML = `${monthly}<div class="card"><h2>Bilan du mois ${r.month || ""} <span class="muted small">du ${fmtDate(s.start)} au ${fmtDate(s.as_of)}</span></h2>
     <div class="table-wrap"><table><tr><th>Livre</th><th class="num">Valeur</th><th class="num">Perf.</th><th class="num">Frais</th></tr>
     ${Object.values(s.books).map((b) => `<tr><td>${esc(b.label)}</td><td class="num">${eur(b.total)}</td><td class="num ${cls(Number(b.return_pct))}">${pct(Number(b.return_pct))}</td><td class="num">${eur(b.fees)}</td></tr>`).join("")}</table></div>
+    ${s.themes ? `<h3>Domaines du monde ce mois-ci</h3><p class="small">Monde ${pct(s.themes.world)}. En tête : ${s.themes.best.map((x) => `<b>${esc(x.name)}</b> <span class="pos">${pct(x.perf)}</span>`).join(", ")}.
+      En bas : ${s.themes.worst.map((x) => `<b>${esc(x.name)}</b> <span class="neg">${pct(x.perf)}</span>`).join(", ")}.
+      ${s.themes.leader_changed == null ? "" : s.themes.leader_changed ? `Le domaine en tête a changé (avant : ${esc(s.themes.previous_leader)}).` : "Le domaine en tête est le même que le mois d'avant."}</p>` : ""}
     <h3>Meilleurs trades</h3><ul class="small">${trades(s.best_trades) || "<li>–</li>"}</ul>
     <h3>Pires trades</h3><ul class="small">${trades(s.worst_trades) || "<li>–</li>"}</ul>
     ${a ? `<h3>Verdict</h3><p>${esc(a.verdict)}</p>${a.progression ? `<h3>Progression d'un mois à l'autre</h3><p class="small">${esc(a.progression)}</p>` : ""}<h3>Ce qui a fonctionné</h3><ul class="small">${list(a.what_worked)}</ul>

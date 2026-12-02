@@ -134,3 +134,19 @@ def test_monthly_table_separates_market_from_team_choices(tmp_path, cfg):
     assert m1["books"]["agents"] == 10 and m1["vs_etf"] == 5 and m1["vs_random"] == 20
     assert (m2["month"], m2["from"], m2["partial"]) == (2, "2026-12-11", True)
     assert m2["books"]["agents"] == 5 and m2["books"]["benchmark"] == 0 and m2["vs_etf"] == 5
+
+
+def test_livret_a_follows_the_same_deposits_at_the_regulated_rate(ledger, cfg):
+    from sim.livret import label, livret_series, rate_on
+    ledger.deposit("2026-11-12", 1000)
+    ledger.deposit("2026-11-16", 4000)
+    snaps(ledger, [("2026-11-12", 1000), ("2026-11-13", 990), ("2026-11-17", 4990)])
+    cfg["livret_a"] = {"rates": [{"from": "2026-02-01", "rate": 1.5}, {"from": "2026-08-01", "rate": 1.7}]}
+    assert rate_on(cfg, "2026-07-31") == D("1.5") and rate_on(cfg, "2026-11-12") == D("1.7")
+    assert label(cfg, "2026-11-12") == "Livret A (1,7 %)"
+    s = livret_series(cfg, ledger)
+    assert s[0]["total"] == D(1000) and s[1]["flow"] == D(0)
+    day = D("1000") * D("1.7") / 100 / 365
+    assert abs(s[1]["total"] - (1000 + day)) < D("0.000001")
+    assert s[2]["flow"] == D(4000)                                    # versement du 16 entré à la clôture du 17
+    assert 0 < s[2]["twr_pct"] < D("0.03") and s[2]["total"] > D(5000)

@@ -37,7 +37,7 @@ from .decide import horizon, run_decision, run_postmortems, run_veille
 from .dossier import fetch_history
 from .knowledge import Knowledge
 from .export import export_agents, export_dashboard, export_usage
-from .journal import Journal, write_json
+from .journal import Journal, read_json, write_json
 from .ledger import Ledger
 from .llm import BudgetSkip, claude_cli
 from .models import BUY, Order
@@ -50,7 +50,7 @@ from .remote_settings import apply_remote_settings, fetch_remote_settings
 from .report import build_report
 from .screener import screen, select
 from .supabase_sync import sync_docs
-from .themes import refresh_themes
+from .themes import momentum_text, refresh_themes
 from .universe import build_instruments, load_universe, prefilter
 
 log = logging.getLogger(__name__)
@@ -191,10 +191,11 @@ def trading_run(env: Env, now, today, force, llm, refresh, fetch, fetch_hist=fet
 
     h = horizon(env.agents, today, cfg)
     news_items, watch = collect_news(env, store, universe, instruments, now, today, fetch, warnings)
+    themes_doc = read_json(env.root / "docs" / "data" / "themes.json", None)       # domaines du monde (veille d'hier)
     entry = run_decision(as_of=today, run_at=now, cfg=cfg, store=store, instruments=instruments,
                          ledger=env.agents, journal=j, news_items=news_items, kb=env.kb, watch=watch,
                          bench_summary=snaps["benchmark"], executions=executions, llm=llm,
-                         fetch_hist=fetch_hist, profile_fetch=fetch_profile,
+                         fetch_hist=fetch_hist, profile_fetch=fetch_profile, themes_text=momentum_text(themes_doc),
                          extra_tickers=sorted({t for led in env.ledgers.values() for t in led.state().positions}))
     if pms or pm_changes:
         entry["learning"]["postmortems"] = [p["trade_id"] for p in pms]
@@ -208,7 +209,7 @@ def trading_run(env: Env, now, today, force, llm, refresh, fetch, fetch_hist=fet
     report = None
     for k in due:
         try:
-            build_report(cfg, env.ledgers, store, j, today, llm=llm, month=k)
+            build_report(cfg, env.ledgers, store, j, today, llm=llm, month=k, themes_doc=themes_doc)
             report = k
         except BudgetSkip as e:
             log.info("bilan du mois %s reporté (budget) : %s", k, e.reason)

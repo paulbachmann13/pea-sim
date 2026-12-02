@@ -10,6 +10,7 @@ from .knowledge import Knowledge
 from .profiles import etf_profiles
 from .usage import Usage, summarize
 from .ledger import Ledger
+from .livret import label, livret_series
 from .report import monthly_table
 
 LABELS = {"agents": "Équipe d'agents", "agents_lowcost": "Agents, grille low-cost",
@@ -147,6 +148,15 @@ def export_dashboard(cfg: dict, root: Path, ledgers: dict[str, Ledger], journal:
                     "realized": _f(st.realized_pnl), "deposits": _f(st.deposits), "n_fills": len(led.fills()),
                     "positions": sorted(st.positions)}
 
+    if agents.start_date():                                      # comparaison : l'argent laissé sur un Livret A
+        ls = livret_series(cfg, agents)
+        books["livret_a"] = {"label": label(cfg, as_of),
+                             "series": [{"date": p["date"], "total": _f(p["total"]), "flow": _f(p["flow"]),
+                                         "twr": _f(round(p["twr_pct"], 4))} for p in ls],
+                             "deposit_events": [{"date": d, "amount": _f(a)} for d, a in agents.deposit_events()],
+                             "cash": _f(ls[-1]["total"]) if ls else None, "fees": 0, "dividends": 0, "realized": 0,
+                             "deposits": _f(agents.state().deposits), "n_fills": 0, "positions": []}
+
     st = agents.state()
     marks = store.marks(list(st.positions), as_of)
     total = st.total_value(marks) if marks or not st.positions else None
@@ -160,7 +170,7 @@ def export_dashboard(cfg: dict, root: Path, ledgers: dict[str, Ledger], journal:
 
     h = horizon(agents, as_of, cfg) if agents.start_date() else None
     write_json(out / "summary.json", {
-        "as_of": as_of, "horizon": h, "monthly": monthly_table(cfg, ledgers, as_of), "capital": _f(agents.state().deposits) or cfg["capital_initial"],
+        "as_of": as_of, "horizon": h, "monthly": monthly_table(cfg, ledgers, as_of, extra={"livret_a": livret_series(cfg, agents)} if agents.start_date() else None), "capital": _f(agents.state().deposits) or cfg["capital_initial"],
         "total_sessions": len(mc.sessions_between(h["start"], h["end"])) if h else None,
         "fee_grid": cfg["fees"]["active"], "compare_grid": cfg["simulation"]["compare_grid"],
         "books": books, "positions": positions, "pending": journal.load_pending(),

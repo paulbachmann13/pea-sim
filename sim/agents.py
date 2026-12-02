@@ -238,10 +238,11 @@ def check_set(field: str, key: str, expected: list[str]):
 
 # --- Agents ------------------------------------------------------------------
 
-def market_analyst(cfg, *, horizon, portfolio, breadth, screener, playbook, agenda, llm=claude_cli):
+def market_analyst(cfg, *, horizon, portfolio, breadth, screener, playbook, agenda, themes="", llm=claude_cli):
     prompt = sections(("Horizon", horizon), ("Règles apprises (playbook) — à relire avant toute analyse", playbook),
                       ("Portefeuille", portfolio), ("Agenda des événements à venir", agenda),
-                      ("Largeur du marché", breadth), ("Screener (séparateur ;)", screener))
+                      ("Largeur du marché", breadth), *([("Domaines du monde (contexte)", themes)] if themes else []),
+                      ("Screener (séparateur ;)", screener))
     return ask("market", prompt, system_prompt("market.md", cfg), MARKET_SCHEMA, cfg, llm=llm)
 
 
@@ -335,8 +336,9 @@ def profile_writer(cfg, *, companies: str, tickers: list[str], llm=claude_cli):
 
 
 def report_writer(cfg, *, stats: str, trades: str, postmortems: str, journal: str, monthly: str = "[]",
-                  llm=claude_cli):
-    prompt = sections(("Résultats par livre", stats), ("Progression mois par mois", monthly), ("Trades", trades),
+                  themes: str = "", llm=claude_cli):
+    prompt = sections(("Résultats par livre", stats), ("Progression mois par mois", monthly),
+                      *([("Domaines du monde ce mois-ci", themes)] if themes else []), ("Trades", trades),
                       ("Post-mortems", postmortems),
                       ("Journal jour par jour", journal))
     return ask("report", prompt, system_prompt("report.md", cfg), REPORT_SCHEMA, cfg, llm=llm)

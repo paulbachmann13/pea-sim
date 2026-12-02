@@ -98,3 +98,83 @@ def refresh_themes(cfg: dict, root: Path, today: str, download_fn=download, max_
     except Exception:
         log.exception("domaines : mise à jour impossible (l'ancienne version est conservée)")
         return False
+
+
+# --- Lecture des domaines (contexte pour les agents et pour le bilan) -----------------------------------------
+
+def months_back(day: str, months: int) -> str:
+    y, m, d = (int(x) for x in day.split("-"))
+    k = y * 12 + (m - 1) - months
+    y, m = divmod(k, 12)
+    return f"{y:04d}-{m + 1:02d}-{min(d, 28):02d}"
+
+
+def _at(dates: list[str], day: str) -> int:
+    """Dernier index dont la date est <= `day` (0 si la période demandée commence avant les données)."""
+    i = 0
+    for n, d in enumerate(dates):
+        if d <= day:
+            i = n
+    return i
+
+
+def basket_perf(stocks: list[dict], i0: int, i1: int) -> float | None:
+    """Performance (%) d'un panier à parts égales entre deux dates, sur les titres cotés aux deux."""
+    r = [s["s"][i1] / s["s"][i0] - 1 for s in stocks if s["s"][i0] is not None and s["s"][i1] is not None]
+    return round(sum(r) / len(r) * 100, 2) if r else None
+
+
+def perf_table(doc: dict, start: str, end: str) -> tuple[list[dict], float | None]:
+    """Domaines classés du meilleur au moins bon entre `start` et `end`, et performance du Monde sur la période."""
+    dates = doc["dates"]
+    i0, i1 = _at(dates, start), _at(dates, end)
+    rows = [{"id": t["id"], "name": t["name"], "perf": basket_perf(t["stocks"], i0, i1)} for t in doc["themes"]]
+    rows = sorted((r for r in rows if r["perf"] is not None), key=lambda r: -r["perf"])
+    ref = basket_perf([{"s": doc["reference"]["s"]}], i0, i1) if doc["reference"].get("s") else None
+    return rows, ref
+
+
+def momentum(doc: dict) -> list[dict]:
+    """Performance 1 / 3 / 6 mois de chaque domaine, avec « accélère » ou « s'essouffle » (même règle que la PWA)."""
+    end, out = doc["dates"][-1], {}
+    ref = {m: perf_table(doc, months_back(end, m), end)[1] for m in (1, 3, 6)}
+    for m in (1, 3, 6):
+        for r in perf_table(doc, months_back(end, m), end)[0]:
+            out.setdefault(r["id"], {"name": r["name"]})[f"{m}m"] = r["perf"]
+    for v in out.values():
+        r1, r6 = v.get("1m"), v.get("6m")
+        v["tag"] = ""
+        if r1 is not None and r6 is not None:
+            if r1 >= 5 and r1 > 2 * (r6 / 6) and r1 > (ref[1] or 0) + 3:
+                v["tag"] = "accélère"
+            elif r6 >= 10 and r1 < 0:
+                v["tag"] = "s'essouffle"
+    return sorted(out.values(), key=lambda v: -(v.get("1m") or -1e9)) + [{"name": "Monde (référence)", **{f"{m}m": ref[m] for m in (1, 3, 6)}, "tag": ""}]
+
+
+def momentum_text(doc: dict | None) -> str:
+    """Contexte « domaines du monde » donné à l'analyste marché."""
+    if not doc or not doc.get("themes"):
+        return ""
+    f = lambda x: "n/d" if x is None else f"{x:+.1f} %"
+    rows = momentum(doc)
+    lines = [f"- {v['name']} : 1 mois {f(v.get('1m'))} | 3 mois {f(v.get('3m'))} | 6 mois {f(v.get('6m'))}"
+             + (f"  → {v['tag']}" if v["tag"] else "") for v in rows]
+    return (f"Domaines du monde au {doc['as_of']} (paniers de ~6 grandes entreprises mondiales à parts égales, cours en euros), "
+            "classés par performance sur 1 mois. CONTEXTE seulement : tu n'achètes que des titres éligibles PEA du screener ; "
+            "cherche si un domaine qui accélère ou s'essouffle éclaire un titre de l'univers (ex. pétrole → TotalEnergies, "
+            "banques → BNP) et dis-le, sans jamais proposer un titre hors du screener.\n" + "\n".join(lines))
+
+
+def themes_for_month(doc: dict | None, frm: str, to: str, prev: tuple[str, str] | None) -> dict | None:
+    """Domaines du mois (de `frm` à `to`) : meilleurs, moins bons, et changement de leader par rapport au mois d'avant."""
+    if not doc or not doc.get("themes"):
+        return None
+    rows, ref = perf_table(doc, frm, to)
+    out = {"from": frm, "to": to, "world": ref, "best": rows[:3], "worst": rows[-3:][::-1], "leader_changed": None}
+    if prev:
+        prows, _ = perf_table(doc, *prev)
+        if prows:
+            out["previous_leader"] = prows[0]["name"]
+            out["leader_changed"] = prows[0]["id"] != rows[0]["id"]
+    return out

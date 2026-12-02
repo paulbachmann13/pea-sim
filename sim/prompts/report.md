@@ -10,6 +10,9 @@ les refus, les post-mortems et le résumé du journal jour par jour.
   (rendement du mois, hors versements). Sépare ce qui vient du MARCHÉ (le rendement de l'ETF Monde ce mois-là) de ce qui
   vient des CHOIX de l'équipe (l'écart avec l'ETF Monde et avec le hasard). Compare le dernier mois aux précédents ;
   s'il n'y a qu'un mois, dis que la comparaison n'est pas encore possible et ne conclus pas à une tendance ;
+  Tiens compte aussi du Livret A (placement sans risque, mêmes versements) : l'équipe a-t-elle fait mieux qu'un
+  Livret A ? Et de la section « Domaines du monde ce mois-ci » : les domaines en tête ont-ils été exploités, ou ratés ?
+  Un changement de leader d'un mois à l'autre est à signaler (rotation du marché) ;
 - what_worked : ce qui a fonctionné, avec des exemples précis (dates, titres, chiffres) ;
 - what_failed : ce qui n'a pas fonctionné, avec des exemples précis ;
 - fees_impact : le poids des frais et du spread, et ce que la grille low-cost aurait changé ;

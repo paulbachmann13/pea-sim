@@ -9,7 +9,9 @@ from decimal import Decimal
 from . import agents
 from . import market_calendar as mc
 from .decide import milestone_ends
+from .themes import themes_for_month
 from .journal import Journal, digest, write_json
+from .livret import label, livret_series
 from .ledger import Ledger, round_trips, summary
 from .llm import LLMError, claude_cli
 from .money import cents
@@ -32,13 +34,13 @@ def trades_with_marks(led: Ledger, store, as_of: str) -> list[dict]:
     return trips
 
 
-def monthly_table(cfg: dict, ledgers: dict[str, Ledger], as_of: str) -> list[dict]:
+def monthly_table(cfg: dict, ledgers: dict[str, Ledger], as_of: str, extra: dict | None = None) -> list[dict]:
     """Rendement de chaque mois de simulation (pondéré par le temps, hors versements) pour chaque livre, et écart de
     l'équipe avec l'ETF Monde (= ce qui vient de ses choix) et avec le hasard. Le mois en cours est « partiel »."""
     start = ledgers["agents"].start_date()
     if not start:
         return []
-    series = {b: led.performance_series() for b, led in ledgers.items()}
+    series = {b: led.performance_series() for b, led in ledgers.items()} | (extra or {})
 
     def cum(b: str, d: str | None) -> float:                    # performance cumulée (en %) à la clôture de `d`
         pts = [p["twr_pct"] for p in series[b] if d and p["date"] <= d]
@@ -51,12 +53,26 @@ def monthly_table(cfg: dict, ledgers: dict[str, Ledger], as_of: str) -> list[dic
         rnd = [books[b] for b in ("random", "random_large") if b in books]
         rows.append({"month": k, "from": prev or start, "to": to, "partial": as_of < last, "books": books,
                      "vs_etf": round(books["agents"] - books["benchmark"], 2),
+                     "vs_livret": round(books["agents"] - books["livret_a"], 2) if "livret_a" in books else None,
                      "vs_random": round(books["agents"] - sum(rnd) / len(rnd), 2) if rnd else None})
         prev = to
     return rows
 
 
-def compute_stats(ledgers: dict[str, Ledger], store, journal: Journal, as_of: str, cfg: dict | None = None) -> dict:
+def _themes_of_month(doc, cfg, ledgers, as_of: str, month: int | None) -> dict | None:
+    """Domaines du monde sur le mois du bilan (et changement de leader par rapport au mois précédent)."""
+    if not doc or not cfg:
+        return None
+    rows = monthly_table(cfg, ledgers, as_of)
+    k = (month or len(rows)) - 1
+    if not 0 <= k < len(rows):
+        return None
+    prev = (rows[k - 1]["from"], rows[k - 1]["to"]) if k else None
+    return themes_for_month(doc, rows[k]["from"], rows[k]["to"], prev)
+
+
+def compute_stats(ledgers: dict[str, Ledger], store, journal: Journal, as_of: str, cfg: dict | None = None,
+                  month: int | None = None, themes_doc: dict | None = None) -> dict:
     books = {}
     for b, led in ledgers.items():
         st = led.state()
@@ -66,6 +82,11 @@ def compute_stats(ledgers: dict[str, Ledger], store, journal: Journal, as_of: st
         books[b] = {"label": LABELS[b], "total": str(cents(s["total"])), "return_pct": f"{s['return_pct']:.2f}",
                     "fees": str(s["fees_paid"]), "dividends": str(s["dividends"]), "n_fills": len(led.fills()),
                     "final_positions": {t: p.qty for t, p in st.positions.items()}}
+    if ledgers["agents"].start_date() and cfg:
+        ls = livret_series(cfg, ledgers["agents"])
+        books["livret_a"] = {"label": label(cfg, as_of), "total": str(cents(ls[-1]["total"])),
+                             "return_pct": f"{ls[-1]['twr_pct']:.2f}", "fees": "0", "dividends": "0", "n_fills": 0,
+                             "final_positions": {}}
     trips = trades_with_marks(ledgers["agents"], store, as_of)
     ranked = sorted(trips, key=lambda t: t["pnl"], reverse=True)
     keep = ("trade_id", "ticker", "open_date", "close_date", "qty_bought", "avg_buy", "avg_sell", "fees", "pnl", "pnl_pct")
@@ -84,7 +105,8 @@ def compute_stats(ledgers: dict[str, Ledger], store, journal: Journal, as_of: st
         "blocked_by_risk": sum(1 for r in rejections if r["stage"] == "risk"),
         "llm_errors": sum(len(e.get("errors", [])) for e in days),
         "sessions": len(mc.sessions_between(ledgers["agents"].start_date(), as_of)),
-        "monthly": monthly_table(cfg, ledgers, as_of) if cfg else [],
+        "themes": _themes_of_month(themes_doc, cfg, ledgers, as_of, month),
+        "monthly": monthly_table(cfg, ledgers, as_of, {"livret_a": livret_series(cfg, ledgers["agents"])}) if cfg else [],
     }
 
 
@@ -101,6 +123,14 @@ def to_markdown(stats: dict, analysis: dict | None, month: int | None = None) ->
             b = m["books"]
             lines.append(f"| {m['month']}{' (en cours)' if m['partial'] else ''} | {b['agents']:+.2f} % | "
                          f"{b['benchmark']:+.2f} % | {b.get('random_large', 0):+.2f} % | {m['vs_etf']:+.2f} points |")
+    th = stats.get("themes")
+    if th:
+        names = lambda xs: ", ".join(f"{x['name']} ({x['perf']:+.1f} %)" for x in xs)
+        lines += ["", "## Domaines du monde ce mois-ci", "",
+                  f"Monde : {th['world']:+.1f} % — en tête : {names(th['best'])} — en bas : {names(th['worst'])}."]
+        if th.get("leader_changed") is not None:
+            lines.append("Le domaine en tête a changé (avant : " + th["previous_leader"] + ")." if th["leader_changed"]
+                         else "Le domaine en tête est le même que le mois d'avant (" + th["previous_leader"] + ").")
     lines += ["", f"Ordres décidés : {stats['orders_decided']} — refusés par les contrôles : "
               f"{stats['refused_by_validation']} — bloqués par le risque : {stats['blocked_by_risk']} — "
               f"erreurs LLM : {stats['llm_errors']}", ""]
@@ -120,9 +150,9 @@ def to_markdown(stats: dict, analysis: dict | None, month: int | None = None) ->
 
 
 def build_report(cfg: dict, ledgers: dict[str, Ledger], store, journal: Journal, as_of: str,
-                 llm=claude_cli, with_llm: bool = True, month: int | None = None) -> dict:
+                 llm=claude_cli, with_llm: bool = True, month: int | None = None, themes_doc: dict | None = None) -> dict:
     """Bilan du mois `month` (rapport-mois-N), ou rapport provisoire si `month` est None."""
-    stats = compute_stats(ledgers, store, journal, as_of, cfg)
+    stats = compute_stats(ledgers, store, journal, as_of, cfg, month, themes_doc)
     analysis, error = None, None
     if with_llm:
         try:
@@ -130,6 +160,7 @@ def build_report(cfg: dict, ledgers: dict[str, Ledger], store, journal: Journal,
                 cfg, stats=json.dumps(stats["books"], ensure_ascii=False, indent=1),
                 trades=json.dumps(stats["all_trades"], ensure_ascii=False, indent=1),
                 monthly=json.dumps(stats["monthly"], ensure_ascii=False, indent=1),
+                themes=json.dumps(stats["themes"], ensure_ascii=False, indent=1) if stats.get("themes") else "",
                 postmortems=json.dumps(journal.postmortems(), ensure_ascii=False, indent=1),
                 journal="\n\n".join(digest(journal.read_day(d)) for d in journal.trading_days()), llm=llm)
         except LLMError as e:

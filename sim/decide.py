@@ -203,7 +203,7 @@ def run_daily_review(entry, *, as_of, cfg, store, journal: Journal, kb: Knowledg
 def run_decision(*, as_of: str, run_at, cfg: dict, store, instruments: dict, ledger: Ledger,
                  journal: Journal, news_items: list[NewsItem], kb: Knowledge, watch: dict[str, str] | None = None,
                  bench_summary: dict | None = None, executions: list[dict] | None = None, llm=claude_cli,
-                 fetch_hist=fetch_history, profile_fetch=None, extra_tickers=()) -> dict:
+                 fetch_hist=fetch_history, profile_fetch=None, extra_tickers=(), themes_text: str = "") -> dict:
     grid = fee_grid(cfg)
     state = ledger.state()
     held = sorted(state.positions)
@@ -251,7 +251,7 @@ def run_decision(*, as_of: str, run_at, cfg: dict, store, instruments: dict, led
     # 4. Analystes
     market = _call(entry, "analyste marché", lambda: agents.market_analyst(
         cfg, horizon=txt["horizon"], portfolio=txt["portfolio"], breadth=_json_text(entry["screener"]["breadth"]),
-        screener=txt["screener"], playbook=playbook, agenda=agenda, llm=llm))
+        screener=txt["screener"], playbook=playbook, agenda=agenda, themes=themes_text, llm=llm))
     reactions = price_reactions(news_items, store, as_of)
     news = _call(entry, "analyste actualité", lambda: agents.news_analyst(
         cfg, horizon=txt["horizon"], portfolio=txt["portfolio"], playbook=playbook,
