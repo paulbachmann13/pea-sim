@@ -148,6 +148,8 @@ pre.md { white-space: pre-wrap; font: inherit; margin: 0; }
 .alert-bar { border: 1px solid var(--neg); border-left-width: 5px; border-radius: 12px; padding: 10px 12px; margin: 4px 0 12px;
   background: var(--card); color: var(--text); }
 .alert-bar[hidden] { display: none; }
+.alert-bar.notice { border-color: var(--s-benchmark); }
+.alert-bar.notice b { color: var(--s-benchmark); }
 .alert-bar b { color: var(--neg); }
 .alert-bar .small { margin-top: 4px; color: var(--muted); word-break: break-word; }
 .update {

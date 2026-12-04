@@ -38,6 +38,7 @@ from .dossier import fetch_history
 from .knowledge import Knowledge
 from .export import export_agents, export_dashboard, export_usage
 from .journal import Journal, read_json, write_json
+from .livret import stale_notice
 from .ledger import Ledger
 from .llm import BudgetSkip, claude_cli
 from .models import BUY, Order
@@ -133,9 +134,10 @@ def record_status(cfg: dict, root: Path, now: datetime, mode: str, title: str, w
     il reste lisible quand l'alerte par mail ne peut pas partir (ex. quota Claude épuisé)."""
     out = root / "docs" / "data"
     out.mkdir(parents=True, exist_ok=True)
+    notice = stale_notice(cfg, now.date().isoformat())               # simple rappel : ni alerte rouge, ni e-mail
     write_json(out / "status.json", {"run_at": now.isoformat(), "mode": mode, "title": title,
                                      "ok": not warnings and not error, "error": error,
-                                     "warnings": [w[:300] for w in warnings]})
+                                     "warnings": [w[:300] for w in warnings], "notices": [notice] if notice else []})
     try:
         export_agents(cfg, root, warnings)
         export_usage(cfg, root)

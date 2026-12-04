@@ -1,6 +1,6 @@
 ﻿"use strict";
 
-const APP_VERSION = "2.7.0";        // à garder identique à VERSION dans sw.js
+const APP_VERSION = "2.7.1";        // à garder identique à VERSION dans sw.js
 const SUPABASE = {
   url: "https://gwsomltfixhoikwkpqmd.supabase.co",
   key: "sb_publishable_ZtC6h8l38XYDa8WXo1-Zmw_tIrTIhmh",   // clé publique, lecture seule
@@ -91,7 +91,15 @@ async function load() {
 // Bandeau rouge si le dernier run a eu un problème (indépendant de l'alerte par mail)
 function renderAlert() {
   const s = state.status, el = $("#alert");
-  if (!s || s.ok) { el.hidden = true; return; }
+  const notices = s?.notices || [];
+  if (!s || (s.ok && !notices.length)) { el.hidden = true; return; }
+  if (s.ok) {                                   // simple rappel (ex. taux du Livret A à mettre à jour), pas une panne
+    el.className = "alert-bar notice";
+    el.innerHTML = `<b>ℹ️ À faire</b>${notices.map((w) => `<div class="small">${esc(w)}</div>`).join("")}`;
+    el.hidden = false;
+    return;
+  }
+  el.className = "alert-bar";
   const t = new Date(s.run_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const items = s.error ? [s.error] : s.warnings;
   el.innerHTML = `<b>⚠️ Dernier run (${esc(t)}) : ${s.error ? "échec" : "problème"}</b>${items.map((w) => `<div class="small">${esc(w)}</div>`).join("")}`;

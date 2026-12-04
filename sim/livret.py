@@ -21,6 +21,18 @@ def rate_on(cfg: dict, day: str) -> Decimal:
     return D(current)
 
 
+def stale_notice(cfg: dict, today: str) -> str | None:
+    """Rappel (sans alerte) quand une révision du taux a eu lieu depuis la dernière date saisie : le taux est révisé au
+    1er février et au 1er août ; il faut alors ajouter la ligne dans `livret_a.rates` (même si le taux ne change pas)."""
+    last = max(str(r["from"]) for r in cfg["livret_a"]["rates"])
+    year = int(last[:4])
+    nxt = next(d for d in (f"{year}-02-01", f"{year}-08-01", f"{year + 1}-02-01") if d > last)
+    if today < nxt:
+        return None
+    return (f"Le taux du Livret A a pu changer au {nxt} : la comparaison utilise encore {rate_on(cfg, today)} %. "
+            f"Dis à Claude le nouveau taux (ou ajoute-le dans config.yaml, livret_a.rates).")
+
+
 def label(cfg: dict, as_of: str) -> str:
     r = rate_on(cfg, as_of)
     return f"Livret A ({str(r).replace('.', ',')} %)"

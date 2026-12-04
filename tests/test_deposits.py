@@ -150,3 +150,13 @@ def test_livret_a_follows_the_same_deposits_at_the_regulated_rate(ledger, cfg):
     assert abs(s[1]["total"] - (1000 + day)) < D("0.000001")
     assert s[2]["flow"] == D(4000)                                    # versement du 16 entré à la clôture du 17
     assert 0 < s[2]["twr_pct"] < D("0.03") and s[2]["total"] > D(5000)
+
+
+def test_livret_a_reminder_after_a_revision_date(cfg):
+    from sim.livret import stale_notice
+    cfg["livret_a"] = {"rates": [{"from": "2026-02-01", "rate": 1.5}, {"from": "2026-08-01", "rate": 1.7}]}
+    assert stale_notice(cfg, "2027-01-31") is None                           # le taux est valable jusqu'au 31 janvier
+    msg = stale_notice(cfg, "2027-02-01")
+    assert "2027-02-01" in msg and "1.7" in msg
+    cfg["livret_a"]["rates"].append({"from": "2027-02-01", "rate": 1.7})      # mis à jour (même si le taux ne change pas)
+    assert stale_notice(cfg, "2027-02-15") is None and stale_notice(cfg, "2027-08-01") is not None
