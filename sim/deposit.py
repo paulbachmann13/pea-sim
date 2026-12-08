@@ -26,6 +26,8 @@ def add_deposit(env, store, amount, day: str, force: bool = False) -> list[str]:
     notes = []
     for book in BOOKS:
         led = env.ledgers[book]
+        if led.start_date() is None:                        # portefeuille pas encore démarré (équipe audacieuse)
+            continue
         led.deposit(day, amount)
         if led.last_snapshot_date() == day:                 # run du jour déjà passé : on remet à jour sa valeur
             led.snapshot(day, store.marks(list(led.state().positions), day))

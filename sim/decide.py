@@ -22,7 +22,7 @@ from . import market_calendar as mc
 from .broker import plan_orders
 from .config import fee_grid
 from .dossier import build_dossiers, fetch_history
-from .journal import Journal, digest, read_json, write_json
+from .journal import Journal, bold_digest, digest, read_json, write_json
 from .knowledge import Knowledge
 from .ledger import Ledger, apply_fill, round_trips, summary
 from .llm import BudgetSkip, LLMError, claude_cli
@@ -203,13 +203,14 @@ def run_daily_review(entry, *, as_of, cfg, store, journal: Journal, kb: Knowledg
 def run_decision(*, as_of: str, run_at, cfg: dict, store, instruments: dict, ledger: Ledger,
                  journal: Journal, news_items: list[NewsItem], kb: Knowledge, watch: dict[str, str] | None = None,
                  bench_summary: dict | None = None, executions: list[dict] | None = None, llm=claude_cli,
-                 fetch_hist=fetch_history, profile_fetch=None, extra_tickers=(), themes_text: str = "") -> dict:
+                 fetch_hist=fetch_history, profile_fetch=None, extra_tickers=(), themes_text: str = "",
+                 domains: dict | None = None, bold: Ledger | None = None, bold_executions=None) -> dict:
     grid = fee_grid(cfg)
     state = ledger.state()
     held = sorted(state.positions)
     marks = store.marks(held, as_of)
     rows = screen(store, instruments, as_of, cfg, held)
-    table = select(rows, cfg, held, state, marks, grid)
+    table = select(rows, cfg, held, state, marks, grid, domains)
     h = horizon(ledger, as_of, cfg)
     agents_summary = summary(state, marks)
     twr = ledger.twr_last_pct()                       # performance indépendante des versements
@@ -298,8 +299,60 @@ def run_decision(*, as_of: str, run_at, cfg: dict, store, instruments: dict, led
         learn["predictions_added"] = _record_predictions(kb, chef, final, refused, store, as_of, h["exec_date"])
         learn["agenda_added"] += kb.update_agenda(chef.get("scenarios", []), as_of, "chef")
     journal.save_pending(as_of, h["exec_date"], final)
+
+    # 6. Équipe audacieuse : mêmes analyses, autre chef, son propre portefeuille
+    if bold is not None and bold.start_date():
+        entry["bold"] = run_bold(entry, as_of=as_of, cfg=cfg, store=store, instruments=instruments, rows=rows,
+                                 domains=domains, bold=bold, journal=journal, kb=kb, market=market, news=news,
+                                 news_items=news_items, focus=focus, executions=bold_executions or [],
+                                 bench_summary=bench_summary, txt=txt, llm=llm)
     journal.write_day(entry)
     return entry
+
+
+BOLD_RISK_MANDATE = ("Équipe AUDACIEUSE : son rôle est de tenter des paris concentrés sur des actions, avec thèse sourcée et "
+                     "plan de sortie. Ne bloque PAS un ordre parce qu'il est risqué, concentré ou spéculatif : c'est le mandat. "
+                     "Bloque seulement une erreur factuelle, une source qui ne dit pas ce que la thèse affirme, une thèse sans "
+                     "catalyseur réel, un ordre contraire à la thèse, ou un plan de sortie absent ou incohérent.")
+
+
+def run_bold(entry, *, as_of, cfg, store, instruments, rows, domains, bold: Ledger, journal: Journal, kb: Knowledge,
+             market, news, news_items, focus, executions, bench_summary, txt, llm) -> dict:
+    """Décision de l'équipe audacieuse : mêmes analyses, chef au mandat audacieux, mêmes contrôles automatiques,
+    gestionnaire de risque qui juge la qualité de la thèse plutôt que le niveau de risque."""
+    grid = fee_grid(cfg)
+    state = bold.state()
+    held = sorted(state.positions)
+    marks = store.marks(held, as_of)
+    table = select(rows, cfg, held, state, marks, grid, domains)
+    summ = summary(state, marks)
+    twr = bold.twr_last_pct()
+    if twr is not None:
+        summ["return_pct"] = twr
+    h = horizon(bold, as_of, cfg)
+    btxt = {**txt, "portfolio": "\n".join(x for x in (portfolio_text(state, marks), deposits_text(bold)) if x),
+            "screener": format_table(table)}
+    out = {"start": bold.start_date(), "portfolio": _jsonable(summ), "executions": executions,
+           "final_orders": [], "refused": []}
+    recent = [x for x in (bold_digest(e) for e in journal.recent(as_of, cfg["agents"]["journal_days"])) if x]
+    known = {i.id for i in news_items} | set(kb.note_keys()) | {"screener"}
+    chef = _call(entry, "chef audacieux", lambda: agents.chef(
+        cfg, horizon=btxt["horizon"], portfolio=btxt["portfolio"],
+        performance=performance_text(summ, bench_summary) + f"\n(Équipe audacieuse : performance depuis son départ le {out['start']}.)",
+        market=_json_text(market), news=_json_text(news), notes=kb.render_notes(list(dict.fromkeys([*held, *focus]))),
+        screener=btxt["screener"], journal="\n\n".join(recent) or "(premier jour de l'équipe audacieuse)",
+        lessons=txt["lessons"], playbook=kb.render_playbook(), calibration="(pas encore suivie pour l'équipe audacieuse)",
+        open_predictions="(non suivies)", agenda=kb.render_agenda(as_of), insights=kb.render_insights(),
+        known_sources=known, rule_ids={r["id"] for r in kb.active_rules()},
+        weekplan=kb.render_weekplan(as_of, cfg["weekend"]["plan_max_age_days"]),
+        role="bold", mandate_file="bold.md", llm=llm))
+    out["chef"] = chef
+    if chef and chef["orders"]:
+        out["final_orders"], out["refused"] = _validate_and_review(
+            entry, chef, state, instruments, store, marks, cfg, grid, as_of, btxt, market, news, bold, kb, llm,
+            sink=out, risk_label="risque audacieux", risk_role="bold_risk", mandate=BOLD_RISK_MANDATE)
+    journal.save_pending(as_of, h["exec_date"], out["final_orders"], book="bold")
+    return out
 
 
 def _record_predictions(kb: Knowledge, chef, final, refused, store, as_of, exec_date) -> list[dict]:
@@ -326,7 +379,8 @@ def _record_predictions(kb: Knowledge, chef, final, refused, store, as_of, exec_
 
 
 def _validate_and_review(entry, chef, state, instruments, store, marks, cfg, grid, as_of, txt,
-                         market, news, ledger, kb: Knowledge, llm):
+                         market, news, ledger, kb: Knowledge, llm, sink=None, risk_label="gestionnaire de risque",
+                         risk_role="risk", mandate=""):
     by_obj, orders = {}, []
     for o in chef["orders"]:
         order = Order(o["ticker"].strip().upper(), o["side"], o["qty"], o["thesis"])
@@ -367,11 +421,11 @@ def _validate_and_review(entry, chef, state, instruments, store, marks, cfg, gri
                      f"sortie : {o['exit_plan']}")
     refused_txt = "\n".join(f"- {r['side']} {r['ticker']} : {r['reason']}" for r in refused) or "(aucun)"
 
-    risk = _call(entry, "gestionnaire de risque", lambda: agents.risk_manager(
+    risk = _call(entry, risk_label, lambda: agents.risk_manager(
         cfg, n_orders=len(accepted), horizon=txt["horizon"], portfolio=txt["portfolio"], orders="\n".join(lines),
         refused=refused_txt, market=_json_text(market), news=_json_text(news), lessons=txt["lessons"],
-        playbook=kb.render_playbook(), calibration=txt["calibration"], llm=llm))
-    entry["risk"] = risk
+        playbook=kb.render_playbook(), calibration=txt["calibration"], role=risk_role, mandate=mandate, llm=llm))
+    (entry if sink is None else sink)["risk"] = risk
     decisions = {r["index"]: r for r in risk["reviews"]} if risk else {}
 
     final = []

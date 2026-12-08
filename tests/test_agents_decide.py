@@ -33,10 +33,14 @@ class FakeLLM:
         self.answers, self.calls, self.tools = answers, [], {}
 
     def __call__(self, prompt, system, model, schema, cfg, tools=None):
-        role = self.ROLE[id(schema)]
+        role = base = self.ROLE[id(schema)]
+        if role == "chef" and "ÉQUIPE AUDACIEUSE" in system:
+            role = "bold"                                     # même schéma, mandat de l'équipe audacieuse
+        if role == "risk" and "Mandat de l'équipe" in prompt:
+            role = "bold_risk"
         self.calls.append((role, prompt))
         self.tools[role] = tools
-        a = self.answers[role]
+        a = self.answers.get(role, self.answers[base])         # par défaut, mêmes réponses que l'équipe prudente
         a = a(prompt) if callable(a) else a
         if isinstance(a, Exception):
             raise a

@@ -15,27 +15,71 @@ from .report import monthly_table
 
 LABELS = {"agents": "Équipe d'agents", "agents_lowcost": "Agents, grille low-cost",
           "benchmark": "ETF Monde (buy & hold)", "random": "Aléatoire (4 titres)",
-          "random_large": "Aléatoire large (20 titres)"}
+          "random_large": "Aléatoire large (20 titres)",
+          "bold": "Équipe audacieuse"}
 
 
 def _f(x):
     return None if x is None else float(x)
 
 
-def _thesis_lookup(journal: Journal) -> dict:
-    """(date de décision, ticker, sens) -> ordre final du journal."""
+def _thesis_lookup(journal: Journal, team: str = "agents") -> dict:
+    """(date de décision, ticker, sens) -> ordre final du journal (équipe prudente ou audacieuse)."""
     out = {}
     for d in journal.trading_days():
-        for o in (journal.read_day(d) or {}).get("final_orders", []):
+        e = journal.read_day(d) or {}
+        for o in (e if team == "agents" else e.get("bold") or {}).get("final_orders", []):
             out[(d, o["ticker"], o["side"])] = o
     return out
+
+
+def _positions(led: Ledger, store, as_of: str, universe: dict) -> list[dict]:
+    st = led.state()
+    marks = store.marks(list(st.positions), as_of)
+    total = st.total_value(marks) if marks or not st.positions else None
+    out = []
+    for t, p in st.positions.items():
+        m = marks.get(t)
+        out.append({"ticker": t, "name": getattr(universe.get(t), "name", t), "qty": p.qty,
+                    "pru": _f(round(p.pru, 4)), "price": _f(m), "value": _f(m * p.qty) if m else None,
+                    "weight": _f(round(m * p.qty / total * 100, 1)) if m and total else None,
+                    "pnl_pct": _f(round((m / p.pru - 1) * 100, 2)) if m else None})
+    return out
+
+
+def _fills(led: Ledger, journal: Journal, team: str) -> list[dict]:
+    theses = _thesis_lookup(journal, team)
+    out = []
+    for f in led.fills():
+        o = theses.get((mc.previous_session(f.date), f.ticker, f.side), {})
+        out.append({"date": f.date, "ticker": f.ticker, "side": f.side, "qty": f.qty, "price": _f(f.price),
+                    "ref_price": _f(f.ref_price), "fees": _f(f.fees), "amount": _f(f.amount),
+                    "thesis": o.get("thesis"), "exit_plan": o.get("exit_plan")})
+    return out
+
+
+def _bold_summary(ledgers, journal: Journal, store, as_of: str, universe: dict) -> dict | None:
+    """Équipe audacieuse : positions, ordres en attente et dernière décision (pour la PWA)."""
+    bold = ledgers.get("bold")
+    if bold is None or not bold.start_date():
+        return None
+    last = None
+    for d in reversed(journal.trading_days()):
+        b = (journal.read_day(d) or {}).get("bold")
+        if b:
+            chef = b.get("chef") or {}
+            last = {"date": d, "view": chef.get("market_view"), "no_trade": chef.get("no_trade_reason"),
+                    "orders": b.get("final_orders", []), "refused": b.get("refused", [])}
+            break
+    return {"start": bold.start_date(), "positions": _positions(bold, store, as_of, universe),
+            "pending": journal.load_pending("bold"), "last": last}
 
 
 # Les agents de l'équipe : clé d'appel LLM, nom, préfixes des messages d'erreur, rôle
 LLM_AGENTS = [
     ("market", "Analyste marché", ("analyste marché",), "Lit le screener (cours, volumes, RSI) et repère des opportunités"),
     ("news", "Analyste actualité", ("analyste actualité",), "Lit la presse, tient les notes et l'agenda, juge si c'est « déjà dans le prix »"),
-    ("chef", "Chef", ("chef",), "Décide les ordres, cite ses sources, chiffre ses prédictions"),
+    ("chef", "Chef", ("chef :",), "Décide les ordres, cite ses sources, chiffre ses prédictions"),
     ("risk", "Gestionnaire de risque", ("gestionnaire de risque",), "Peut bloquer un ordre déraisonnable (seulement s'il y a des ordres)"),
     ("review", "Revue quotidienne", ("revue quotidienne",), "Compare les décisions de la veille à la réalité, propose des règles"),
     ("dossier", "Dossiers entreprises", ("dossiers", "historique"), "Constitue l'historique 6 mois des titres suivis (une fois par titre)"),
@@ -45,6 +89,8 @@ LLM_AGENTS = [
     ("research", "Recherche web", ("recherche web",), "Samedi : lit de vraies pages (calendrier, résultats, thèmes) avec sources"),
     ("plan", "Plan de la semaine", ("plan de la semaine",), "Dimanche : le chef prépare des scénarios « si X alors Y » pour lundi"),
     ("report", "Bilan mensuel", ("bilan",), "Rédige le bilan de chaque mois : performances, causes, leçons"),
+    ("bold", "Chef audacieux", ("chef audacieux",), "Équipe audacieuse : ose des paris concentrés sur des actions, avec thèse et sortie"),
+    ("bold_risk", "Risque (équipe audacieuse)", ("risque audacieux",), "Bloque une thèse mal fondée, pas un pari risqué"),
 ]
 CODE_AGENTS = [
     ("ledger", "Comptabilité", "Positions, frais, P&L, valorisation, benchmark (code, pas de LLM)"),
@@ -157,16 +203,7 @@ def export_dashboard(cfg: dict, root: Path, ledgers: dict[str, Ledger], journal:
                              "cash": _f(ls[-1]["total"]) if ls else None, "fees": 0, "dividends": 0, "realized": 0,
                              "deposits": _f(agents.state().deposits), "n_fills": 0, "positions": []}
 
-    st = agents.state()
-    marks = store.marks(list(st.positions), as_of)
-    total = st.total_value(marks) if marks or not st.positions else None
-    positions = []
-    for t, p in st.positions.items():
-        m = marks.get(t)
-        positions.append({"ticker": t, "name": getattr(universe.get(t), "name", t), "qty": p.qty,
-                          "pru": _f(round(p.pru, 4)), "price": _f(m), "value": _f(m * p.qty) if m else None,
-                          "weight": _f(round(m * p.qty / total * 100, 1)) if m and total else None,
-                          "pnl_pct": _f(round((m / p.pru - 1) * 100, 2)) if m else None})
+    positions = _positions(agents, store, as_of, universe)
 
     h = horizon(agents, as_of, cfg) if agents.start_date() else None
     write_json(out / "summary.json", {
@@ -174,17 +211,13 @@ def export_dashboard(cfg: dict, root: Path, ledgers: dict[str, Ledger], journal:
         "total_sessions": len(mc.sessions_between(h["start"], h["end"])) if h else None,
         "fee_grid": cfg["fees"]["active"], "compare_grid": cfg["simulation"]["compare_grid"],
         "books": books, "positions": positions, "pending": journal.load_pending(),
+        "bold": _bold_summary(ledgers, journal, store, as_of, universe),
     })
 
-    theses = _thesis_lookup(journal)
-    fills = []
-    for f in agents.fills():
-        o = theses.get((mc.previous_session(f.date), f.ticker, f.side), {})
-        fills.append({"date": f.date, "ticker": f.ticker, "side": f.side, "qty": f.qty, "price": _f(f.price),
-                      "ref_price": _f(f.ref_price), "fees": _f(f.fees), "amount": _f(f.amount),
-                      "thesis": o.get("thesis"), "exit_plan": o.get("exit_plan")})
     write_json(out / "orders.json", {
-        "fills": fills, "rejections": agents.rejections(),
+        "fills": _fills(agents, journal, "agents"), "rejections": agents.rejections(),
+        "bold_fills": _fills(ledgers["bold"], journal, "bold") if "bold" in ledgers else [],
+        "bold_rejections": ledgers["bold"].rejections() if "bold" in ledgers else [],
         "others": {b: [{"date": f.date, "ticker": f.ticker, "side": f.side, "qty": f.qty, "price": _f(f.price),
                         "fees": _f(f.fees)} for f in led.fills()] for b, led in ledgers.items() if b != "agents"},
     })
@@ -197,6 +230,7 @@ def export_dashboard(cfg: dict, root: Path, ledgers: dict[str, Ledger], journal:
                       "n_orders": len(e.get("final_orders", [])), "n_refused": len(e.get("refused", [])),
                       "n_exec": sum(1 for x in e.get("executions", []) if x.get("filled")),
                       "n_errors": len(e.get("errors", [])),
+                      "n_bold_orders": len((e.get("bold") or {}).get("final_orders", [])),
                       "n_rule_changes": len((e.get("learning") or {}).get("playbook_changes", [])),
                       "view": ((e.get("chef") or {}).get("market_view") or
                                (e.get("news_analysis") or {}).get("summary") or "")[:160]})

@@ -61,8 +61,10 @@ def breadth(rows: dict[str, dict]) -> dict:
             "mediane_1j": round(float(s1.median()), 2), "mediane_20j": round(float(s20.median()), 2)}
 
 
-def select(rows: dict[str, dict], cfg: dict, held, state: PortfolioState, marks: dict, grid: dict) -> list[dict]:
-    """Choisit les lignes montrées aux agents et calcule `qmax` (quantité achetable maintenant)."""
+def select(rows: dict[str, dict], cfg: dict, held, state: PortfolioState, marks: dict, grid: dict,
+           domains: dict[str, str] | None = None) -> list[dict]:
+    """Choisit les lignes montrées aux agents et calcule `qmax` (quantité achetable maintenant).
+    `domains` : titres des domaines du monde qui montent ({ticker: id du domaine}), toujours montrés s'ils sont cotés."""
     n = cfg["screener"]["top_n"]
     total = state.total_value(marks)
     max_price = total * D(cfg["limits"]["max_position_pct"]) / 100
@@ -84,8 +86,14 @@ def select(rows: dict[str, dict], cfg: dict, held, state: PortfolioState, marks:
     for name, items in lists.items():
         for r in items:
             picked.setdefault(r["ticker"], {**r, "lists": []})["lists"].append(name)
+    for t, dom in (domains or {}).items():
+        r = rows.get(t)
+        if r and r["kind"] == "equity" and not r["stale"]:
+            picked.setdefault(t, {**r, "lists": []})["lists"].append(f"dom-{dom}")
 
-    out = sorted(picked.values(), key=lambda r: ("detenu" not in r["lists"], -(r["ret_20d"] or 0)))
+    def rank(r):
+        return ("detenu" not in r["lists"], not any(x.startswith("dom-") for x in r["lists"]), -(r["ret_20d"] or 0))
+    out = sorted(picked.values(), key=rank)
     out = out[:cfg["screener"]["max_rows"]]
     for r in out:
         price, t = D(r["close"]), r["ticker"]

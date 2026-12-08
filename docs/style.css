@@ -1,14 +1,14 @@
 :root {
   --bg: #f6f7f9; --card: #ffffff; --text: #111827; --muted: #6b7280; --line: #e5e7eb;
   --pos: #047857; --neg: #b91c1c; --accent: #2563eb; --chip: #eef2ff;
-  --s-agents: #2563eb; --s-agents_lowcost: #93c5fd; --s-benchmark: #f59e0b; --s-random: #9ca3af; --s-random_large: #a78bfa; --s-livret_a: #14b8a6;
+  --s-agents: #2563eb; --s-agents_lowcost: #93c5fd; --s-benchmark: #f59e0b; --s-random: #9ca3af; --s-random_large: #a78bfa; --s-livret_a: #14b8a6; --s-bold: #e11d48;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0b1020; --card: #131a2e; --text: #e5e7eb; --muted: #94a3b8; --line: #243049;
     --pos: #34d399; --neg: #f87171; --accent: #60a5fa; --chip: #1e2a4a;
-    --s-agents: #60a5fa; --s-agents_lowcost: #1d4ed8; --s-benchmark: #fbbf24; --s-random: #64748b; --s-random_large: #c4b5fd; --s-livret_a: #2dd4bf;
+    --s-agents: #60a5fa; --s-agents_lowcost: #1d4ed8; --s-benchmark: #fbbf24; --s-random: #64748b; --s-random_large: #c4b5fd; --s-livret_a: #2dd4bf; --s-bold: #fb7185;
     color-scheme: dark;
   }
 }
@@ -57,7 +57,12 @@ h3 { font-size: .95rem; margin: 18px 0 6px; }
 .chart svg { width: 100%; height: auto; display: block; }
 .chart text { fill: var(--muted); font-size: 10px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; margin-top: 6px; }
-.legend span::before { content: ""; display: inline-block; width: 10px; height: 3px; border-radius: 2px;
+.legend .lg { background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; }
+.legend .lg.off { opacity: .4; text-decoration: line-through; }
+.legend .lg::before { content: ""; display: inline-block; width: 10px; height: 3px; border-radius: 2px; background: var(--c); vertical-align: middle; margin-right: 5px; }
+.legend .lg-hint { width: 100%; }
+.card.bold { border-left: 4px solid var(--s-bold); }
+.legend > span:not(.lg-hint)::before { content: ""; display: inline-block; width: 10px; height: 3px; border-radius: 2px;
   background: var(--c); margin-right: 6px; vertical-align: middle; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 16px 0 10px; scrollbar-width: none; }
 .tabs button {

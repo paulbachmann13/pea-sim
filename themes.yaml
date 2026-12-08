@@ -1,6 +1,8 @@
 # Domaines suivis dans l'onglet « Domaines » de la PWA : un panier de grandes entreprises par domaine.
 # Lecture seule : ce n'est ni un univers d'achat ni un conseil. Les paniers sont pondérés à parts égales ;
 # les cours sont convertis en euros (la devise vient du suffixe du ticker Yahoo).
+# `pea` : titres éligibles PEA (Euronext, en euros) du même domaine, que les agents peuvent acheter ;
+# ils sont montrés aux agents quand le domaine est en tête ou accélère.
 # Format des titres : "TICKER|Nom". Un ticker introuvable est simplement ignoré.
 reference: {ticker: IWDA.AS, name: "Monde (ETF MSCI World)"}
 themes:
@@ -8,83 +10,104 @@ themes:
     name: Puces électroniques
     desc: "Les entreprises qui fabriquent les puces (processeurs, mémoire, machines pour les produire), le cœur de l'IA et de l'électronique."
     stocks: ["NVDA|Nvidia", "TSM|TSMC", "ASML.AS|ASML", "AVGO|Broadcom", "AMD|AMD", "STMPA.PA|STMicroelectronics"]
+    pea: [ASML.AS, ASM.AS, BESI.AS, STMPA.PA, SOI.PA]
   - id: ia
     name: Intelligence artificielle et logiciels
     desc: "Les géants du logiciel et du cloud qui vendent ou utilisent l'IA : Microsoft, Google, Oracle, Palantir…"
     stocks: ["MSFT|Microsoft", "GOOGL|Google (Alphabet)", "ORCL|Oracle", "PLTR|Palantir", "CRM|Salesforce", "SAP.DE|SAP"]
+    pea: [DSY.PA, CAP.PA, SOP.PA, PRX.AS, WAVE.PA]
   - id: cyber
     name: Cybersécurité et réseaux informatiques
     desc: "Protection des ordinateurs et des réseaux d'entreprise contre le piratage, et équipements de réseau."
     stocks: ["CRWD|CrowdStrike", "PANW|Palo Alto Networks", "FTNT|Fortinet", "NET|Cloudflare", "ZS|Zscaler", "CSCO|Cisco"]
+    pea: [HO.PA, ALLIX.PA, EXA.PA]
   - id: web
     name: Géants du web et e-commerce
     desc: "Vente en ligne, réseaux sociaux, streaming, réservation de voyages et paiement sur internet."
     stocks: ["AMZN|Amazon", "META|Meta (Facebook, Instagram)", "NFLX|Netflix", "BKNG|Booking.com", "SHOP|Shopify", "ADYEN.AS|Adyen"]
+    pea: [PRX.AS, ADYEN.AS, WLN.PA, NEXI.MI]
   - id: jeux
     name: Jeux vidéo et divertissement
     desc: "Éditeurs de jeux vidéo (dont GTA), plateformes de jeux et grands groupes de divertissement."
     stocks: ["TTWO|Take-Two (GTA)", "RBLX|Roblox", "UBI.PA|Ubisoft", "NTDOY|Nintendo", "SONY|Sony", "DIS|Disney"]
+    pea: [UBI.PA, VIV.PA, UMG.AS]
   - id: pharma
     name: Pharmacie
     desc: "Les grands laboratoires qui vendent des médicaments : diabète, obésité, cancer, vaccins…"
     stocks: ["LLY|Eli Lilly", "NVO|Novo Nordisk", "RO.SW|Roche", "NOVN.SW|Novartis", "SAN.PA|Sanofi", "MRK|Merck"]
+    pea: [SAN.PA, IPN.PA, UCB.BR, VIRP.PA]
   - id: biotech
     name: Biotechnologies
     desc: "Des sociétés plus petites et plus risquées qui inventent de nouveaux traitements (thérapies géniques, anticorps…)."
     stocks: ["VRTX|Vertex", "REGN|Regeneron", "GILD|Gilead", "AMGN|Amgen", "ARGX|argenx", "MRNA|Moderna"]
+    pea: [ARGX.BR, ABVX.PA, NANO.PA, VLA.PA, DBV.PA]
   - id: medtech
     name: Matériel médical et santé
     desc: "Les fabricants d'appareils médicaux (chirurgie, imagerie, lunettes) et les assureurs santé."
     stocks: ["ISRG|Intuitive Surgical", "SYK|Stryker", "MDT|Medtronic", "ABT|Abbott", "EL.PA|EssilorLuxottica", "UNH|UnitedHealth"]
+    pea: [EL.PA, PHIA.AS, BIM.PA, DIA.MI, AMP.MI, ERF.PA]
   - id: banques_eu
     name: Banques européennes
     desc: "Les grandes banques de France, d'Espagne, d'Italie et des Pays-Bas."
     stocks: ["BNP.PA|BNP Paribas", "GLE.PA|Société Générale", "ACA.PA|Crédit Agricole", "SAN.MC|Santander", "INGA.AS|ING", "UCG.MI|UniCredit"]
+    pea: [BNP.PA, GLE.PA, ACA.PA, INGA.AS, KBC.BR, UCG.MI, ISP.MI, BAMI.MI]
   - id: banques_us
     name: Banques américaines et paiement
     desc: "Les grandes banques américaines et les réseaux de cartes bancaires (Visa, Mastercard)."
     stocks: ["JPM|JPMorgan", "GS|Goldman Sachs", "BAC|Bank of America", "MS|Morgan Stanley", "V|Visa", "MA|Mastercard"]
+    pea: [ADYEN.AS, WLN.PA, NEXI.MI]
   - id: assurance
     name: Assurance
     desc: "Assureurs et réassureurs européens (vie, dommages, risques des entreprises)."
     stocks: ["CS.PA|AXA", "ALV.DE|Allianz", "MUV2.DE|Munich Re", "G.MI|Generali", "ZURN.SW|Zurich", "SREN.SW|Swiss Re"]
+    pea: [CS.PA, SCR.PA, NN.AS, AGS.BR, G.MI]
   - id: telecom
     name: Télécoms
     desc: "Les opérateurs de téléphonie mobile et d'internet (réseaux 4G/5G, fibre)."
     stocks: ["ORA.PA|Orange", "DTE.DE|Deutsche Telekom", "TEF.MC|Telefónica", "TMUS|T-Mobile US", "VZ|Verizon", "T|AT&T"]
+    pea: [ORA.PA, KPN.AS, PROX.BR, TIT.MI, ETL.PA]
   - id: petrole
     name: Pétrole et gaz
     desc: "Les majors pétrolières, qui suivent le prix du baril et du gaz."
     stocks: ["TTE.PA|TotalEnergies", "XOM|ExxonMobil", "CVX|Chevron", "SHEL|Shell", "ENI.MI|Eni", "EQNR|Equinor"]
+    pea: [TTE.PA, ENI.MI, GALP.LS, TE.PA, SBMO.AS, SPM.MI, VK.PA]
   - id: renouvelable
     name: Énergies renouvelables
     desc: "Éolien, solaire, grands producteurs d'électricité verte."
     stocks: ["IBE.MC|Iberdrola", "ORSTED.CO|Ørsted", "VWS.CO|Vestas", "NEE|NextEra Energy", "FSLR|First Solar", "ENPH|Enphase"]
+    pea: [EDPR.LS, ENGI.PA, ERG.MI, VLTSA.PA]
   - id: nucleaire
     name: Nucléaire et uranium
     desc: "Extraction d'uranium, centrales et petits réacteurs : un thème poussé par l'électricité des centres de données IA."
     stocks: ["CCJ|Cameco (uranium)", "CEG|Constellation Energy", "BWXT|BWX Technologies", "LEU|Centrus Energy", "SMR|NuScale", "OKLO|Oklo"]
+    pea: []
   - id: defense
     name: Défense et aéronautique
     desc: "Armement, avions, moteurs et équipements militaires."
     stocks: ["RHM.DE|Rheinmetall", "HO.PA|Thales", "SAF.PA|Safran", "AIR.PA|Airbus", "LMT|Lockheed Martin", "LDO.MI|Leonardo"]
+    pea: [HO.PA, SAF.PA, AIR.PA, AM.PA, LDO.MI, EXA.PA, THEON.AS, FCT.MI, AVIO.MI]
   - id: luxe
     name: Luxe et mode
     desc: "Maroquinerie, mode, joaillerie et grandes marques de luxe (Louis Vuitton, Hermès, Gucci…)."
     stocks: ["MC.PA|LVMH", "RMS.PA|Hermès", "KER.PA|Kering", "CFR.SW|Richemont", "RACE|Ferrari", "ITX.MC|Inditex (Zara)"]
+    pea: [MC.PA, RMS.PA, KER.PA, MONC.MI, RACE.MI, CDI.PA]
   - id: auto
     name: Automobile et voiture électrique
     desc: "Constructeurs automobiles, thermiques et électriques."
     stocks: ["TSLA|Tesla", "MBG.DE|Mercedes-Benz", "BMW.DE|BMW", "VOW3.DE|Volkswagen", "RNO.PA|Renault", "STLA|Stellantis"]
+    pea: [RNO.PA, STLAP.PA, ML.PA, FRVIA.PA, FR.PA]
   - id: mines
     name: Mines et métaux industriels
     desc: "Cuivre, fer, acier : les matières premières de la construction et de l'électrification."
     stocks: ["RIO|Rio Tinto", "BHP|BHP", "FCX|Freeport-McMoRan (cuivre)", "SCCO|Southern Copper", "MT.AS|ArcelorMittal", "VALE|Vale"]
+    pea: [MT.AS, ERA.PA, APAM.AS]
   - id: or
     name: Or et métaux précieux
     desc: "Les mineurs d'or et d'argent, qui suivent le cours de l'or (valeur refuge)."
     stocks: ["NEM|Newmont", "GOLD|Barrick", "AEM|Agnico Eagle", "WPM|Wheaton Precious Metals", "FNV|Franco-Nevada", "PAAS|Pan American Silver"]
+    pea: []
   - id: crypto
     name: Crypto et fintech
     desc: "Sociétés liées au bitcoin et aux nouveaux services financiers (Coinbase, Robinhood, PayPal…)."
     stocks: ["COIN|Coinbase", "MSTR|Strategy (bitcoin)", "HOOD|Robinhood", "PYPL|PayPal", "XYZ|Block", "MARA|Marathon Digital"]
+    pea: [ADYEN.AS, WLN.PA]

@@ -91,15 +91,40 @@ class Journal:
         write_json(self.root / "postmortems.json", self.postmortems() + items)
 
     # --- Ordres en attente ---
-    def save_pending(self, decision_date: str, exec_date: str, orders: list[dict]) -> None:
-        write_json(self.root / "pending_orders.json",
-                   {"decision_date": decision_date, "exec_date": exec_date, "orders": orders})
+    def _pending(self, book: str) -> Path:
+        return self.root / ("pending_orders.json" if book == "agents" else f"pending_orders_{book}.json")
 
-    def load_pending(self) -> dict | None:
-        return read_json(self.root / "pending_orders.json")
+    def save_pending(self, decision_date: str, exec_date: str, orders: list[dict], book: str = "agents") -> None:
+        write_json(self._pending(book), {"decision_date": decision_date, "exec_date": exec_date, "orders": orders})
 
-    def clear_pending(self) -> None:
-        (self.root / "pending_orders.json").unlink(missing_ok=True)
+    def load_pending(self, book: str = "agents") -> dict | None:
+        return read_json(self._pending(book))
+
+    def clear_pending(self, book: str = "agents") -> None:
+        self._pending(book).unlink(missing_ok=True)
+
+
+def bold_digest(entry: dict) -> str:
+    """Résumé d'un jour de l'équipe audacieuse, relu par son chef."""
+    b = entry.get("bold") or {}
+    if not b:
+        return ""
+    lines = [f"### {entry['date']}"]
+    for e in b.get("executions", []):
+        status = f"exécuté {e['qty']} à {e['price']}" if e.get("filled") else f"NON exécuté : {e['reason']}"
+        lines.append(f"- Exécution de la veille : {e['side']} {e['ticker']} → {status}")
+    chef = b.get("chef") or {}
+    if chef.get("market_view"):
+        lines.append(f"- Vue : {chef['market_view'][:300]}")
+    for o in b.get("final_orders", []):
+        lines.append(f"- Ordre : {o['side']} {o['qty']} {o['ticker']} — {o['thesis'][:200]} ; sortie : {o.get('exit_plan', '')[:120]}")
+    for o in b.get("refused", []):
+        lines.append(f"- Refusé ({o['by']}) : {o['side']} {o['ticker']} — {o['reason'][:150]}")
+    if not b.get("final_orders") and chef.get("no_trade_reason"):
+        lines.append(f"- Aucun ordre : {chef['no_trade_reason'][:200]}")
+    if b.get("portfolio"):
+        lines.append(f"- Portefeuille : {b['portfolio']['total']} € ({b['portfolio']['return_pct']} % depuis son départ)")
+    return "\n".join(lines)
 
 
 def digest(entry: dict) -> str:

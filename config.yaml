@@ -79,6 +79,13 @@ simulation:
   random_picks: 4
   random_large_picks: 20             # 2e portefeuille aléatoire, plus diversifié (grille low-cost, pas de limite d'ordres)
 
+# --- Équipe audacieuse ------------------------------------------------------------
+# Deuxième équipe : mêmes analystes, mêmes règles du simulateur, mais un chef qui ose des paris concentrés sur des
+# actions (thèse sourcée, sortie prévue). Démarre au premier run de séance avec le même montant déposé que l'équipe
+# principale à ce jour, puis reçoit les mêmes versements. Coût : un appel Opus + un appel Sonnet de plus par séance.
+bold:
+  enabled: true
+
 # --- Livret A (comparaison « et si l'argent était resté sur un livret ? ») ---------
 livret_a:
   # Taux annuels réglementaires en % (source : Banque de France / info.gouv.fr). À compléter à chaque changement
@@ -119,6 +126,8 @@ agents:
   claude_bin: auto                   # ou chemin complet vers claude.exe
   models:
     chef: opus
+    bold: opus                       # chef de l'équipe audacieuse (même modèle : comparaison équitable)
+    bold_risk: sonnet                # son gestionnaire de risque
     market: sonnet
     news: sonnet
     risk: sonnet

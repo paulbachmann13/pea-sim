@@ -70,7 +70,8 @@ def build(spec: dict, closes, as_of: str) -> dict:
                 continue
             stocks.append({"t": t, "name": name, "s": s})
         if len(stocks) >= 2:
-            themes.append({"id": th["id"], "name": th["name"], "desc": th["desc"], "stocks": stocks})
+            themes.append({"id": th["id"], "name": th["name"], "desc": th["desc"], "stocks": stocks,
+                           "pea": th.get("pea") or []})
     ref = spec["reference"]
     ref_s = series(ref["ticker"]) if ref["ticker"] in closes else None
     if dropped:
@@ -140,7 +141,7 @@ def momentum(doc: dict) -> list[dict]:
     ref = {m: perf_table(doc, months_back(end, m), end)[1] for m in (1, 3, 6)}
     for m in (1, 3, 6):
         for r in perf_table(doc, months_back(end, m), end)[0]:
-            out.setdefault(r["id"], {"name": r["name"]})[f"{m}m"] = r["perf"]
+            out.setdefault(r["id"], {"id": r["id"], "name": r["name"]})[f"{m}m"] = r["perf"]
     for v in out.values():
         r1, r6 = v.get("1m"), v.get("6m")
         v["tag"] = ""
@@ -158,12 +159,17 @@ def momentum_text(doc: dict | None) -> str:
         return ""
     f = lambda x: "n/d" if x is None else f"{x:+.1f} %"
     rows = momentum(doc)
+    pea = {t["id"]: t.get("pea") or [] for t in doc["themes"]}
     lines = [f"- {v['name']} : 1 mois {f(v.get('1m'))} | 3 mois {f(v.get('3m'))} | 6 mois {f(v.get('6m'))}"
-             + (f"  → {v['tag']}" if v["tag"] else "") for v in rows]
+             + (f"  → {v['tag']}" if v["tag"] else "")
+             + (f"\n    titres PEA du domaine : {', '.join(pea[v['id']])}" if pea.get(v.get("id")) else "")
+             for v in rows]
     return (f"Domaines du monde au {doc['as_of']} (paniers de ~6 grandes entreprises mondiales à parts égales, cours en euros), "
             "classés par performance sur 1 mois. CONTEXTE seulement : tu n'achètes que des titres éligibles PEA du screener ; "
             "cherche si un domaine qui accélère ou s'essouffle éclaire un titre de l'univers (ex. pétrole → TotalEnergies, "
-            "banques → BNP) et dis-le, sans jamais proposer un titre hors du screener.\n" + "\n".join(lines))
+            "banques → BNP) et dis-le, sans jamais proposer un titre hors du screener. Les titres PEA des domaines en "
+            "tête ou qui accélèrent sont ajoutés au screener (listes « dom-… ») : compare-les entre eux.\n"
+            + "\n".join(lines))
 
 
 def themes_for_month(doc: dict | None, frm: str, to: str, prev: tuple[str, str] | None) -> dict | None:
@@ -177,4 +183,23 @@ def themes_for_month(doc: dict | None, frm: str, to: str, prev: tuple[str, str] 
         if prows:
             out["previous_leader"] = prows[0]["name"]
             out["leader_changed"] = prows[0]["id"] != rows[0]["id"]
+    return out
+
+
+def domain_picks(doc: dict | None, n_domains: int = 4, per_domain: int = 4) -> dict[str, str]:
+    """Titres PEA à ajouter au screener : ceux des domaines qui accélèrent, puis des meilleurs sur 1 et 3 mois.
+    Renvoie {ticker: id du domaine} (l'ordre des titres de chaque domaine suit themes.yaml)."""
+    if not doc or not doc.get("themes"):
+        return {}
+    rows = [v for v in momentum(doc) if v.get("id")]
+    pea = {t["id"]: t.get("pea") or [] for t in doc["themes"]}
+    ranked = [v["id"] for v in rows if v["tag"] == "accélère"]
+    for key in ("1m", "3m"):
+        ranked += [v["id"] for v in sorted(rows, key=lambda v: -(v.get(key) or -1e9))]
+    out: dict[str, str] = {}
+    for tid in dict.fromkeys(i for i in ranked if pea.get(i)):
+        if len(set(out.values())) >= n_domains:
+            break
+        for t in pea[tid][:per_domain]:
+            out.setdefault(t, tid)
     return out

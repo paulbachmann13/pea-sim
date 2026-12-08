@@ -1,7 +1,7 @@
 ﻿// Service worker : met en cache la coquille de l'app (hors ligne). Les données viennent de Supabase,
 // non interceptées ici. Changer VERSION (= APP_VERSION dans app.js) à chaque déploiement de l'app :
 // le nouveau worker s'installe et la page propose « Mettre à jour ».
-const VERSION = "2.7.1";
+const VERSION = "2.8.0";
 const CACHE = "pea-sim-" + VERSION;
 const SHELL = ["./", "index.html", "style.css", "org.js", "themes.js", "app.js","manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 

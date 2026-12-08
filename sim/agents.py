@@ -276,7 +276,8 @@ def week_planner(cfg, *, horizon, portfolio, performance, calibration, playbook,
 
 
 def chef(cfg, *, horizon, portfolio, performance, market, news, notes, screener, journal, lessons, playbook,
-         calibration, open_predictions, agenda, insights, known_sources, rule_ids, weekplan="", llm=claude_cli):
+         calibration, open_predictions, agenda, insights, known_sources, rule_ids, weekplan="", role="chef",
+         mandate_file=None, llm=claude_cli):
     prompt = sections(("Horizon", horizon), ("Règles apprises (playbook) — à relire avant de décider", playbook),
                       ("Ta calibration (prédictions passées évaluées)", calibration),
                       ("Tes prédictions encore ouvertes", open_predictions),
@@ -288,17 +289,20 @@ def chef(cfg, *, horizon, portfolio, performance, market, news, notes, screener,
                       ("Connaissances accumulées", insights),
                       ("Screener (séparateur ;)", screener), ("Ton journal récent", journal),
                       ("Post-mortems des positions clôturées", lessons))
-    return ask("chef", prompt, system_prompt("chef.md", cfg), CHEF_SCHEMA, cfg,
-               check=check_chef(cfg, known_sources, rule_ids), llm=llm)
+    system = system_prompt("chef.md", cfg)
+    if mandate_file:                                  # équipe audacieuse : même métier, autre mandat
+        system += "\n" + (PROMPTS / mandate_file).read_text(encoding="utf-8")
+    return ask(role, prompt, system, CHEF_SCHEMA, cfg, check=check_chef(cfg, known_sources, rule_ids), llm=llm)
 
 
 def risk_manager(cfg, *, n_orders, horizon, portfolio, orders, refused, market, news, lessons, playbook,
-                 calibration, llm=claude_cli):
-    prompt = sections(("Horizon", horizon), ("Règles apprises (playbook)", playbook),
+                 calibration, role="risk", mandate="", llm=claude_cli):
+    prompt = sections(*([("Mandat de l'équipe dont tu contrôles les ordres", mandate)] if mandate else []),
+                      ("Horizon", horizon), ("Règles apprises (playbook)", playbook),
                       ("Calibration du chef", calibration), ("Portefeuille", portfolio),
                       ("Ordres à examiner", orders), ("Déjà refusés par les contrôles automatiques", refused),
                       ("Synthèse marché", market), ("Synthèse actualité", news), ("Post-mortems", lessons))
-    return ask("risk", prompt, system_prompt("risk.md", cfg), RISK_SCHEMA, cfg,
+    return ask(role, prompt, system_prompt("risk.md", cfg), RISK_SCHEMA, cfg,
                check=check_indices(n_orders), llm=llm)
 
 

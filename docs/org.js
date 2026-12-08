@@ -21,6 +21,11 @@ const PERSONA = {
   chef: { name: "Victor", title: "Le Chef · gérant", team: "direction", bg: "#fde68a", suit: "#1e293b", skin: SKIN[1],
     front: hairShort("#3b2a20"), acc: `<path d="M25 15l1.5-9 4.5 5 1-7 1 7 4.5-5 1.5 9z" fill="#f59e0b" stroke="#b45309" stroke-width=".8"/>`,
     collar: `<path d="M26 42l6 8 6-8z" fill="#fff"/><path d="M31 44h2l1.5 13h-5z" fill="#dc2626"/>` },
+  bold: { name: "Max", title: "Le Chef audacieux", team: "direction", bg: "#fecdd3", suit: "#9f1239", skin: SKIN[2],
+    front: hairShort("#111827"), acc: `<path d="M41 44l6-6 2 7 6-3-4 8 5 3h-9l-2 7-3-6z" fill="#facc15" stroke="#a16207" stroke-width=".8"/>` },
+  bold_risk: { name: "Zoé", title: "La Garde-fou de l'audace", team: "guards", bg: "#ffe4e6", suit: "#be123c", skin: SKIN[0],
+    back: hairLongBack("#b45309"), front: hairShort("#b45309") + GLASSES,
+    acc: `<path d="M42 41h15v9c0 6-7.5 9.5-7.5 9.5S42 56 42 50z" fill="#fff" stroke="#be123c" stroke-width="1.6"/><path d="M45.5 50l3 3 5-6" stroke="#be123c" stroke-width="1.8" fill="none"/>` },
   plan: { name: "Victor", title: "Le Stratège du dimanche", team: "direction", bg: "#fde68a", suit: "#1e293b", skin: SKIN[1],
     front: hairShort("#3b2a20"), acc: `<path d="M25 15l1.5-9 4.5 5 1-7 1 7 4.5-5 1.5 9z" fill="#f59e0b" stroke="#b45309" stroke-width=".8"/><rect x="39" y="44" width="19" height="16" rx="2" fill="#fff" stroke="#b45309"/><path d="M39 49h19" stroke="#b45309"/><path d="M44 46v-3M53 46v-3" stroke="#b45309" stroke-width="2"/><path d="M43 53h3M49 53h3M43 56h3" stroke="#64748b" stroke-width="1.6"/>`,
     collar: `<path d="M26 42l6 8 6-8z" fill="#fff"/><path d="M31 44h2l1.5 13h-5z" fill="#dc2626"/>` },
@@ -97,9 +102,9 @@ function tier(team, keys, extra = "") {
 
 function renderOrg() {
   return `<div class="card org"><div class="card-head"><h2>Organigramme</h2><span class="muted small">touche un personnage</span></div>
-    ${tier("direction", ["chef", "plan"], "boss")}
+    ${tier("direction", ["chef", "plan", "bold"], "boss")}
     <div class="link"><span>▲ les éclaireurs l'informent</span><span>▼ ses ordres sont contrôlés</span></div>
-    <div class="two-cols">${tier("scouts", ["news", "market", "research", "dossier", "profile"])}${tier("guards", ["validator", "risk"])}</div>
+    <div class="two-cols">${tier("scouts", ["news", "market", "research", "dossier", "profile"])}${tier("guards", ["validator", "risk", "bold_risk"])}</div>
     <div class="link"><span>↻ tout le monde relit le playbook et s'améliore</span></div>
     <div class="two-cols">${tier("memory", ["review", "postmortem", "weekly", "report"])}${tier("backoffice", ["screener", "ledger"])}</div>
     <h3>Un soir de séance, dans l'ordre</h3>
@@ -113,6 +118,8 @@ function renderOrg() {
     </ol>
     <p class="small muted"><b>Le week-end</b> : <b>Léo</b> cherche sur le web (samedi), <b>Camille</b> archive, <b>Hélène</b> fait le bilan de la semaine,
     <b>Victor</b> prépare le plan du dimanche. <b>Nina</b> rédige le bilan à la fin de chaque mois.</p>
+    <p class="small muted"><b>L'équipe audacieuse</b> : <b>Max</b> lit les mêmes analyses que Victor mais gère son propre portefeuille et ose des paris
+    concentrés sur des actions ; <b>Le Douanier</b> applique les mêmes règles et <b>Zoé</b> ne bloque que les thèses mal fondées, pas les paris risqués.</p>
     <p class="small muted">Qui commande : <b>Victor</b> est le seul à décider. Les éclaireurs n'ont aucun pouvoir sur les ordres ; les garde-fous peuvent dire non ;
     la mémoire fait évoluer les règles que tout le monde relit. Le badge <span class="chip">opus</span> ou <span class="chip">sonnet</span> est le modèle utilisé (Opus = le plus fort, réservé aux rôles qui comptent le plus : Victor, Hélène et Nina).</p></div>`;
 }

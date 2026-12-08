@@ -18,7 +18,8 @@ from .money import cents
 
 LABELS = {"agents": "Équipe d'agents", "agents_lowcost": "Agents, grille low-cost",
           "benchmark": "ETF Monde (buy & hold)", "random": "Aléatoire (4 titres)",
-          "random_large": "Aléatoire large (20 titres)"}
+          "random_large": "Aléatoire large (20 titres)",
+          "bold": "Équipe audacieuse"}
 
 
 def trades_with_marks(led: Ledger, store, as_of: str) -> list[dict]:
@@ -40,7 +41,7 @@ def monthly_table(cfg: dict, ledgers: dict[str, Ledger], as_of: str, extra: dict
     start = ledgers["agents"].start_date()
     if not start:
         return []
-    series = {b: led.performance_series() for b, led in ledgers.items()} | (extra or {})
+    series = {b: s for b, led in ledgers.items() if (s := led.performance_series())} | (extra or {})
 
     def cum(b: str, d: str | None) -> float:                    # performance cumulée (en %) à la clôture de `d`
         pts = [p["twr_pct"] for p in series[b] if d and p["date"] <= d]

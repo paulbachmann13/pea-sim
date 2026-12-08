@@ -1,12 +1,12 @@
 ﻿"use strict";
 
-const APP_VERSION = "2.7.1";        // à garder identique à VERSION dans sw.js
+const APP_VERSION = "2.8.0";        // à garder identique à VERSION dans sw.js
 const SUPABASE = {
   url: "https://gwsomltfixhoikwkpqmd.supabase.co",
   key: "sb_publishable_ZtC6h8l38XYDa8WXo1-Zmw_tIrTIhmh",   // clé publique, lecture seule
 };
-const ORDER = ["agents", "benchmark", "livret_a", "random", "random_large", "agents_lowcost"];
-const SHORT = { agents: "Équipe", agents_lowcost: "Équipe low-cost", benchmark: "ETF Monde", random: "Aléatoire", random_large: "Aléatoire large", livret_a: "Livret A" };
+const ORDER = ["agents", "bold", "benchmark", "livret_a", "random", "random_large", "agents_lowcost"];
+const SHORT = { agents: "Équipe", bold: "Audacieuse", agents_lowcost: "Équipe low-cost", benchmark: "ETF Monde", random: "Aléatoire", random_large: "Aléatoire large", livret_a: "Livret A" };
 const state = {};
 
 // --- Utilitaires -------------------------------------------------------------
@@ -176,17 +176,46 @@ function renderKpis() {
       `4 titres ${pct(ret(b.random))}` + (b.random_large ? ` · 20 titres ${pct(ret(b.random_large))}` : "")],
     ...(b.livret_a ? [["vs Livret A", `<span class="${cls(gap("livret_a"))}">${pct(gap("livret_a"))}</span>`, `${esc(b.livret_a.label)} ${pct(ret(b.livret_a))}`]] : []),
     ["Frais payés", eur(a.fees), `low-cost : ${eur(b.agents_lowcost.fees)}`],
+    ...(boldSince() ? [(() => { const x = boldSince(); return ["Audacieuse vs prudente",
+      `<span class="${cls(x.gap)}">${pct(x.gap)}</span>`, `depuis le ${fmtDate(x.start)} : ${pct(x.bold)} vs ${pct(x.prudent)}`]; })()] : []),
   ];
   $("#kpis").innerHTML = cards.map(([l, v, s]) =>
     `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub muted">${s}</div></div>`).join("");
 }
 
 // --- Graphique (SVG maison, sans dépendance) ---------------------------------
+// Performance de l'équipe audacieuse et de l'équipe prudente depuis le départ de l'audacieuse
+function boldSince() {
+  const b = state.summary.books, bold = b.bold, a = b.agents;
+  if (!bold?.series.length) return null;
+  const start = bold.series[0].date, a0 = a.series.filter((p) => p.date <= start).at(-1)?.twr ?? 0;
+  const prudent = ((1 + ret(a) / 100) / (1 + a0 / 100) - 1) * 100, boldRet = ret(bold);
+  return { start, a0, prudent, bold: boldRet, gap: boldRet - prudent };
+}
+
+// Courbes affichées : choix mémorisé ; par défaut, les principales (les autres se rallument dans la légende)
+const HIDDEN_DEFAULT = ["agents_lowcost", "random", "random_large"];
+function hiddenSet() {
+  try { const v = JSON.parse(localStorage.getItem("pea:hidden")); if (Array.isArray(v)) return new Set(v); } catch {}
+  return new Set(HIDDEN_DEFAULT);
+}
+function toggleSeries(k) {
+  const h = hiddenSet();
+  h.has(k) ? h.delete(k) : h.add(k);
+  try { localStorage.setItem("pea:hidden", JSON.stringify([...h])); } catch {}
+  renderChart();
+}
+
 function renderChart() {
-  const books = state.summary.books;
-  const series = ORDER.filter((k) => books[k]?.series.length).map((k) => ({
-    key: k, pts: books[k].series.map((p) => ({ d: p.date, v: p.twr ?? (p.total / books[k].deposits - 1) * 100 })),
+  const books = state.summary.books, hidden = hiddenSet(), since = boldSince();
+  const all = ORDER.filter((k) => books[k]?.series.length).map((k) => ({
+    key: k, pts: books[k].series.map((p) => {
+      const v = p.twr ?? (p.total / books[k].deposits - 1) * 100;
+      // l'audacieuse part plus tard : sa courbe démarre au niveau de l'équipe ce jour-là, pour comparer les pentes
+      return { d: p.date, v: k === "bold" && since ? ((1 + since.a0 / 100) * (1 + v / 100) - 1) * 100 : v };
+    }),
   }));
+  const series = all.filter((s) => !hidden.has(s.key));
   const dates = [...new Set(series.flatMap((s) => s.pts.map((p) => p.d)))].sort();
   if (dates.length < 2) { $("#chart").innerHTML = `<p class="empty">Le graphique apparaîtra après la 2ᵉ séance.</p>`; $("#legend").innerHTML = ""; return; }
 
@@ -210,8 +239,12 @@ function renderChart() {
     return `<path d="${path}" fill="none" stroke="${css("--s-" + s.key)}" stroke-width="${s.key === "agents" ? 2.6 : 1.6}" stroke-linejoin="round" stroke-linecap="round"/>`;
   }).join("");
   $("#chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Performance des portefeuilles">${grid}${lines}</svg>`;
-  $("#legend").innerHTML = series.map((s) =>
-    `<span style="--c:${css("--s-" + s.key)}">${SHORT[s.key]} <b class="${cls(s.pts.at(-1).v)}">${pct(s.pts.at(-1).v)}</b></span>`).join("");
+  $("#legend").innerHTML = all.map((s) => {
+    const v = s.key === "bold" && since ? since.bold : s.pts.at(-1).v;
+    return `<button class="lg ${hidden.has(s.key) ? "off" : ""}" data-k="${s.key}" style="--c:${css("--s-" + s.key)}" aria-pressed="${!hidden.has(s.key)}">
+      ${SHORT[s.key]} <b class="${cls(v)}">${pct(v)}</b>${s.key === "bold" && since ? ` <span class="muted">depuis le ${fmtDate(since.start)}</span>` : ""}</button>`;
+  }).join("") + `<span class="muted small lg-hint">touche un nom pour l'afficher ou le masquer</span>`;
+  document.querySelectorAll("#legend .lg").forEach((b) => b.addEventListener("click", () => toggleSeries(b.dataset.k)));
 }
 
 function niceStep(raw) {
@@ -222,7 +255,7 @@ function niceStep(raw) {
 // --- Onglets -----------------------------------------------------------------
 function renderPositions() {
   const s = state.summary, a = s.books.agents;
-  let html = `<div class="card"><div class="card-head"><h2>Positions de l'équipe</h2><span class="muted small">cash ${eur(a.cash)}</span></div>`;
+  let html = `<div class="card"><div class="card-head"><h2>Positions de l'équipe prudente</h2><span class="muted small">cash ${eur(a.cash)}</span></div>`;
   html += s.positions.length ? `<div class="table-wrap"><table>
     <tr><th>Titre</th><th class="num">Qté</th><th class="num">PRU</th><th class="num">Cours</th><th class="num">Poids</th><th class="num">Latent</th></tr>
     ${s.positions.map((p) => `<tr${prof(p.ticker) ? ' class="has-sub"' : ""}><td>${tkLink(p.ticker)}${prof(p.ticker) ? "" : `<div class="muted small">${esc(p.name)}</div>`}</td>
@@ -241,12 +274,47 @@ function renderPositions() {
     : `<p class="empty">Aucun ordre en attente.</p>`;
   html += `</div>`;
 
+  html += boldCard();
   html += `<div class="card"><h2>Les autres portefeuilles</h2><div class="table-wrap"><table>
     <tr><th>Livre</th><th class="num">Valeur</th><th class="num">Perf.</th><th class="num">Frais</th><th>Titres</th></tr>
     ${ORDER.map((k) => { const b = s.books[k]; return `<tr><td>${esc(b.label)}</td><td class="num">${eur(last(b))}</td>
       <td class="num ${cls(ret(b))}">${pct(ret(b))}</td><td class="num">${eur(b.fees)}</td><td class="small">${b.positions.length ? b.positions.map(tkLink).join(", ") : "–"}</td></tr>`; }).join("")}
   </table></div></div>`;
   $("#tab-positions").innerHTML = html;
+}
+
+function positionsTable(list) {
+  return list.length ? `<div class="table-wrap"><table>
+    <tr><th>Titre</th><th class="num">Qté</th><th class="num">PRU</th><th class="num">Cours</th><th class="num">Poids</th><th class="num">Latent</th></tr>
+    ${list.map((p) => `<tr${prof(p.ticker) ? ' class="has-sub"' : ""}><td>${tkLink(p.ticker)}${prof(p.ticker) ? "" : `<div class="muted small">${esc(p.name)}</div>`}</td>
+      <td class="num">${p.qty}</td><td class="num">${eur(p.pru)}</td><td class="num">${eur(p.price)}</td>
+      <td class="num">${pct(p.weight, false)}</td><td class="num ${cls(p.pnl_pct)}">${pct(p.pnl_pct)}</td></tr>
+      ${prof(p.ticker) ? `<tr class="sub"><td colspan="6">${who(p.ticker)}</td></tr>` : ""}`).join("")}
+  </table></div>` : `<p class="empty">Aucune position, 100 % cash.</p>`;
+}
+
+const orderItem = (o) => `<div class="item"><div class="item-head"><div>${sideChip(o.side)} <b>${o.qty}</b> ${tkLink(o.ticker)}</div>
+  ${o.est_price ? `<span class="muted small">≈ ${eur(o.est_price, 4)}</span>` : ""}</div>${who(o.ticker)}
+  <details><summary>Thèse et plan de sortie</summary><p>${esc(o.thesis)}</p><p class="muted">Sortie : ${esc(o.exit_plan)}</p>
+  ${o.risk_note ? `<p class="muted">Risque : ${esc(o.risk_note)}</p>` : ""}</details></div>`;
+
+// Équipe audacieuse : même argent au départ, mêmes analystes, chef qui ose des paris concentrés sur des actions
+function boldCard() {
+  const s = state.summary, bb = s.bold, b = s.books.bold, x = boldSince();
+  if (!bb || !b) return "";
+  const p = bb.pending, l = bb.last;
+  return `<div class="card bold"><div class="card-head"><h2>Équipe audacieuse</h2><span class="muted small">cash ${eur(b.cash)}</span></div>
+    <p class="small"><b>${eur(last(b))}</b> · <span class="${cls(x?.bold)}">${pct(x?.bold)}</span> depuis le ${fmtDate(bb.start)}
+      <span class="muted">(équipe prudente sur la même période : ${pct(x?.prudent)})</span></p>
+    <p class="small muted">Même argent au départ, mêmes analystes et mêmes règles, mais un chef qui ose des paris concentrés sur des actions
+      (thèse sourcée, sortie prévue). But : voir si l'audace réfléchie rapporte plus.</p>
+    ${positionsTable(bb.positions)}
+    <h3>Ordres pour la prochaine ouverture${p ? ` · ${fmtDate(p.exec_date)}` : ""}</h3>
+    ${p?.orders?.length ? p.orders.map(orderItem).join("") : `<p class="empty">Aucun ordre en attente.</p>`}
+    ${l ? `<details><summary>Sa dernière décision (${fmtDate(l.date)})</summary>${l.view ? `<p class="small">${esc(l.view)}</p>` : ""}
+      ${l.no_trade && !l.orders.length ? `<p class="small muted">Pas d'ordre : ${esc(l.no_trade)}</p>` : ""}
+      ${l.refused.length ? `<p class="small"><b>Refusés :</b> ${l.refused.map((o) => `${esc(o.side)} ${esc(o.ticker)} (${esc(o.by)} : ${esc(o.reason)})`).join(" ; ")}</p>` : ""}</details>` : ""}
+    <p class="muted small">frais ${eur(b.fees)} · P&L réalisé ${eur(b.realized)}</p></div>`;
 }
 
 const sideChip = (side) => `<span class="chip ${side === "BUY" ? "buy" : "sell"}">${side === "BUY" ? "Achat" : "Vente"}</span>`;
@@ -265,6 +333,16 @@ function renderOrders() {
       <div>${sideChip(r.side)} <b>${r.qty ?? ""}</b> ${tkLink(r.ticker)}</div><span class="muted small">${fmtDate(r.date)}</span></div>${who(r.ticker)}
       <div class="small"><span class="chip warn">${stage[r.stage] || r.stage}</span>${esc(r.reason)}</div></div>`).join("")
     : `<p class="empty">Aucun refus.</p>`;
+  const bf = state.orders.bold_fills || [], br = state.orders.bold_rejections || [];
+  if (state.summary.bold) {
+    html += `</div><div class="card bold"><h2>Exécutions de l'équipe audacieuse</h2>`;
+    html += bf.length ? bf.slice().reverse().map((f) => `<div class="item"><div class="item-head">
+        <div>${sideChip(f.side)} <b>${f.qty}</b> ${tkLink(f.ticker)} à ${eur(f.price, 4)}</div><span class="muted small">${fmtDate(f.date)}</span></div>
+        ${who(f.ticker)}<div class="muted small">montant ${eur(f.amount)} · frais ${eur(f.fees)}</div>
+        ${f.thesis ? `<details><summary>Thèse</summary><p>${esc(f.thesis)}</p><p class="muted">Sortie : ${esc(f.exit_plan)}</p></details>` : ""}
+      </div>`).join("") : `<p class="empty">Aucune exécution pour l'instant.</p>`;
+    if (br.length) html += `<h3>Refusés ou bloqués</h3>${br.slice().reverse().map((r) => `<p class="small">${sideChip(r.side)} ${tkLink(r.ticker)} · ${fmtDate(r.date)} — ${esc(r.reason)}</p>`).join("")}`;
+  }
   $("#tab-orders").innerHTML = html + `</div>`;
 }
 
@@ -273,7 +351,7 @@ function renderJournal() {
   $("#tab-journal").innerHTML = `<div class="card"><h2>Journal</h2>${items.length ? items.map((e) => `
     <div class="item"><button class="link" data-file="${esc(e.file)}">
       <div class="item-head"><b>${fmtDate(e.date)}${e.mode === "veille" ? " · veille" : ""}${e.milestone ? " · bilan" : ""}</b>
-      <span class="small muted">${e.mode === "trading" ? `${e.n_exec} exéc. · ${e.n_orders} ordres` : ""}${e.n_rule_changes ? ` · ${e.n_rule_changes} règle(s)` : ""}${e.n_errors ? ` · <span class="neg">${e.n_errors} erreur(s)</span>` : ""}</span></div>
+      <span class="small muted">${e.mode === "trading" ? `${e.n_exec} exéc. · ${e.n_orders} ordres${e.n_bold_orders ? ` · ${e.n_bold_orders} audacieux` : ""}` : ""}${e.n_rule_changes ? ` · ${e.n_rule_changes} règle(s)` : ""}${e.n_errors ? ` · <span class="neg">${e.n_errors} erreur(s)</span>` : ""}</span></div>
       <div class="muted small">${esc(e.view)}…</div></button></div>`).join("") : `<p class="empty">Journal vide.</p>`}</div>`;
   document.querySelectorAll("#tab-journal [data-file]").forEach((b) => b.addEventListener("click", () => openDay(b.dataset.file)));
 }
@@ -311,6 +389,19 @@ async function openDay(file) {
     <p class="small muted">Sortie : ${esc(o.exit_plan)}</p></div>`).join("")}`);
   if (e.refused?.length) parts.push(`<h3>Refusés</h3>${e.refused.map((o) => `<p class="small">${sideChip(o.side)} ${esc(o.ticker)} — <span class="chip warn">${esc(o.by)}</span>${esc(o.reason)}</p>`).join("")}`);
   if (e.risk?.comment) parts.push(`<h3>Gestionnaire de risque</h3><p class="small">${esc(e.risk.comment)}</p>`);
+  const bd = e.bold;
+  if (bd) {
+    const bx = [];
+    if (bd.portfolio?.total) bx.push(`<p class="small">Portefeuille : <b>${eur(bd.portfolio.total)}</b> <span class="${cls(Number(bd.portfolio.return_pct))}">(${pct(Number(bd.portfolio.return_pct))} depuis son départ)</span></p>`);
+    if (bd.executions?.length) bx.push(bd.executions.map((x) => `<p class="small">${sideChip(x.side)} ${esc(x.ticker)} : ${x.filled ? `${x.qty} à ${eur(x.price, 4)}` : `<span class="neg">non exécuté : ${esc(x.reason)}</span>`}</p>`).join(""));
+    if (bd.chef) bx.push(`<p class="small">${esc(bd.chef.market_view)}</p>${bd.chef.no_trade_reason && !bd.final_orders?.length ? `<p class="small muted">Pas d'ordre : ${esc(bd.chef.no_trade_reason)}</p>` : ""}`);
+    if (bd.final_orders?.length) bx.push(bd.final_orders.map((o) => `<div class="item">${sideChip(o.side)} <b>${o.qty}</b> ${tkLink(o.ticker)}${who(o.ticker)}
+      <p class="small">${esc(o.thesis)}</p>${(o.catalysts || []).map((c) => `<p class="small">📰 <b>${esc(c.title)}</b> <span class="muted">(${esc(c.date)})</span></p>`).join("")}
+      ${o.prediction ? `<p class="small">Prédiction : ${dirTxt(o.prediction)}</p>` : ""}<p class="small muted">Sortie : ${esc(o.exit_plan)}</p></div>`).join(""));
+    if (bd.refused?.length) bx.push(bd.refused.map((o) => `<p class="small">${sideChip(o.side)} ${esc(o.ticker)} — <span class="chip warn">${esc(o.by)}</span>${esc(o.reason)}</p>`).join(""));
+    if (bd.risk?.comment) bx.push(`<p class="small muted">Risque : ${esc(bd.risk.comment)}</p>`);
+    parts.push(`<h3>Équipe audacieuse</h3>${bx.join("")}`);
+  }
   const m = e.market_analysis;
   if (m) parts.push(`<h3>Analyste marché</h3><p class="small">${esc(m.summary)}</p>${m.opportunities.map((o) => `<p class="small">• <b>${esc(o.ticker)}</b> : ${esc(o.thesis)} <span class="muted">(risques : ${esc(o.risks)})</span></p>`).join("")}`);
   const n = e.news_analysis;

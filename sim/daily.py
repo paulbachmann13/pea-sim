@@ -51,11 +51,11 @@ from .remote_settings import apply_remote_settings, fetch_remote_settings
 from .report import build_report
 from .screener import screen, select
 from .supabase_sync import sync_docs
-from .themes import momentum_text, refresh_themes
+from .themes import domain_picks, momentum_text, refresh_themes
 from .universe import build_instruments, load_universe, prefilter
 
 log = logging.getLogger(__name__)
-BOOKS = ["agents", "agents_lowcost", "benchmark", "random", "random_large"]
+BOOKS = ["agents", "agents_lowcost", "benchmark", "random", "random_large", "bold"]
 RANDOM_BOOKS = ("random", "random_large")
 
 
@@ -158,29 +158,35 @@ def trading_run(env: Env, now, today, force, llm, refresh, fetch, fetch_hist=fet
         return RunResult("skip", "PEA sim", f"Run du {today} déjà effectué.")
     warnings: list[str] = []
 
+    bold = env.ledgers["bold"] if cfg.get("bold", {}).get("enabled") else None
     if env.agents.start_date() is None:
-        for led in env.ledgers.values():
-            led.deposit(today, cfg["capital_initial"])
+        for b, led in env.ledgers.items():
+            if b != "bold" or bold is not None:
+                led.deposit(today, cfg["capital_initial"])
         log.info("simulation démarrée le %s", today)
+    if bold is not None and bold.start_date() is None:      # l'équipe audacieuse part avec le même argent déposé
+        bold.deposit(today, env.agents.state().deposits)
+        log.info("équipe audacieuse démarrée le %s", today)
 
-    pending = j.load_pending()
+    pending, pending_bold = j.load_pending(), j.load_pending("bold")
     bench = cfg["benchmark"]["ticker"]
     held = {t for led in env.ledgers.values() for t in led.state().positions}
-    held |= {o["ticker"] for o in (pending or {}).get("orders", [])} | {bench}
+    held |= {o["ticker"] for p in (pending, pending_bold) for o in (p or {}).get("orders", [])} | {bench}
     store, universe, instruments, issues = refresh(cfg, today, held, root=env.root)
     blocked = {i.ticker for i in issues if i.blocking and i.ticker in held}
-    core = {t for b in ("agents", "agents_lowcost", "benchmark") for t in env.ledgers[b].state().positions}
-    core |= {o["ticker"] for o in (pending or {}).get("orders", [])}
+    core = {t for b in ("agents", "agents_lowcost", "benchmark", "bold") for t in env.ledgers[b].state().positions}
+    core |= {o["ticker"] for p in (pending, pending_bold) for o in (p or {}).get("orders", [])}
     if blocked & core:                                                  # ce qui touche aux agents ou à l'ETF Monde
         warnings.append(f"cours manquants aujourd'hui : {', '.join(sorted(blocked & core))}")
     if blocked - core:                                                  # portefeuilles aléatoires : dernier cours connu
         log.info("cours manquants (portefeuilles aléatoires, valorisés au dernier cours) : %s",
                  ", ".join(sorted(blocked - core)))
 
-    executions = process_sessions(env, store, instruments, pending, today, warnings)
+    executions, bold_exec = process_sessions(env, store, instruments, pending, today, warnings, pending_bold)
     executions = executions or fills_as_executions(env.agents, today)       # run repris après une panne
+    bold_exec = bold_exec or (fills_as_executions(bold, today) if bold is not None else [])
     snaps = {b: led.snapshot(today, store.marks(list(led.state().positions), today))
-             for b, led in env.ledgers.items()}
+             for b, led in env.ledgers.items() if led.start_date()}
 
     pms, pm_changes = [], []
     try:
@@ -198,6 +204,7 @@ def trading_run(env: Env, now, today, force, llm, refresh, fetch, fetch_hist=fet
                          ledger=env.agents, journal=j, news_items=news_items, kb=env.kb, watch=watch,
                          bench_summary=snaps["benchmark"], executions=executions, llm=llm,
                          fetch_hist=fetch_hist, profile_fetch=fetch_profile, themes_text=momentum_text(themes_doc),
+                         domains=domain_picks(themes_doc), bold=bold, bold_executions=bold_exec,
                          extra_tickers=sorted({t for led in env.ledgers.values() for t in led.state().positions}))
     if pms or pm_changes:
         entry["learning"]["postmortems"] = [p["trade_id"] for p in pms]
@@ -236,19 +243,36 @@ def sync_dashboard(env: Env, warnings: list[str]) -> None:
         warnings.append(f"synchro Supabase : {e}")
 
 
-def process_sessions(env: Env, store, instruments, pending, today, warnings) -> list[dict]:
+def process_sessions(env: Env, store, instruments, pending, today, warnings, pending_bold=None):
     """Rejoue chaque séance depuis le dernier run : dividendes (positions détenues à la clôture précédente),
-    puis exécution des ordres en attente à l'ouverture de leur date d'exécution."""
+    puis exécution des ordres en attente à l'ouverture de leur date d'exécution.
+    Renvoie (exécutions de l'équipe, exécutions de l'équipe audacieuse)."""
     last = env.agents.last_snapshot_date()
     sessions = mc.sessions_between(mc.next_session(last), today) if last else [today]
-    executions = []
+    executions, bold_exec = [], []
     for d in sessions:
         credit_dividends(env, store, d)
         if pending and pending["exec_date"] == d:
             executions = execute_pending(env, store, instruments, pending, d, warnings)
             env.journal.clear_pending()
+        if pending_bold and pending_bold["exec_date"] == d:
+            bold_exec = execute_book(env, store, instruments, pending_bold, d, "bold")
+            env.journal.clear_pending("bold")
         invest_passive_books(env, store, instruments, d, warnings)
-    return executions
+    return executions, bold_exec
+
+
+def execute_book(env: Env, store, instruments, pending, d, book: str) -> list[dict]:
+    """Exécute à l'ouverture les ordres en attente d'un portefeuille (sans livre fantôme low-cost)."""
+    led = env.ledgers[book]
+    orders = [Order(o["ticker"], o["side"], o["qty"], o.get("thesis", "")) for o in pending["orders"]]
+    opens = {o.ticker: p for o in orders if (p := store.price(o.ticker, d, "open")) is not None}
+    outcomes = execute_orders(led, orders, opens, _open_marks(store, led, d), instruments, env.cfg,
+                              fee_grid(env.cfg), d)
+    return [{"ticker": o.order.ticker, "side": o.order.side, "qty_requested": o.order.qty,
+             "filled": o.fill is not None, "qty": o.fill.qty if o.fill else 0,
+             "price": str(o.fill.price) if o.fill else None, "fees": str(o.fill.fees) if o.fill else None,
+             "reason": o.verdict.reason} for o in outcomes]
 
 
 def fills_as_executions(led: Ledger, d: str) -> list[dict]:
@@ -378,14 +402,17 @@ def daily_message(env: Env, h, snaps, executions, entry, mode) -> tuple[str, str
     title = f"PEA sim J{h['session_no']}/{total_sessions} : {cents(a['total'])} € ({a['return_pct']:+.2f} %)"
     if entry.get("milestone"):
         title = f"📊 Bilan du mois {entry['milestone']} · " + title
-    labels = {"benchmark": "ETF Monde", "random": "Aléatoire", "random_large": "Aléatoire large",
+    labels = {"bold": "Audacieuse", "benchmark": "ETF Monde", "random": "Aléatoire", "random_large": "Aléatoire large",
               "agents_lowcost": "Agents low-cost"}
     lines = [" | ".join(f"{labels[b]} {cents(snaps[b]['total'])} € ({snaps[b]['return_pct']:+.2f} %)"
-                        for b in labels)]
+                        for b in labels if b in snaps)]
     if executions:
         lines.append("Exécutés : " + ", ".join(
             f"{e['side']} {e['qty']} {e['ticker']} à {e['price']} €" if e["filled"] else f"{e['side']} {e['ticker']} refusé"
             for e in executions))
+    bold_orders = (entry.get("bold") or {}).get("final_orders", [])
+    if bold_orders:
+        lines.append("Audacieuse, pour demain : " + ", ".join(f"{o['side']} {o['qty']} {o['ticker']}" for o in bold_orders))
     orders = entry.get("final_orders", [])
     lines.append("Pour demain : " + (", ".join(f"{o['side']} {o['qty']} {o['ticker']}" for o in orders)
                                      or "aucun ordre"))
