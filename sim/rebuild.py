@@ -8,11 +8,13 @@ from .config import ROOT, load_config
 from .daily import open_env
 from .export import export_agents, export_dashboard, export_usage
 from .refresh import refresh_market_data
+from .remote_settings import apply_remote_settings
 from .supabase_sync import sync_docs
 
 
 def main():
     cfg = load_config()
+    apply_remote_settings(cfg, ROOT)                  # mode de budget choisi dans la PWA (sinon l'export dirait « normal »)
     env = open_env(cfg, ROOT)
     as_of = env.agents.last_snapshot_date()
     if not as_of:
