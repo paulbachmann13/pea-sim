@@ -2,6 +2,8 @@
 import json
 
 from sim import daily
+from sim.journal import Journal
+from sim.scorecard import bold_predictions
 from sim.money import D
 from sim.screener import select
 from test_agents_decide import chef_with
@@ -56,3 +58,27 @@ def test_domain_stocks_are_added_to_the_screener():
     out = select(rows, cfg, [], st, {}, grid, domains={"DEF.PA": "defense", "ABSENT.PA": "defense"})
     tick = [r["ticker"] for r in out]
     assert "DEF.PA" in tick and "dom-defense" in out[tick.index("DEF.PA")]["lists"]   # gardé malgré un mauvais momentum
+
+
+def test_bold_chef_reads_its_own_scorecard(sim):
+    go, llm = sim["go"], sim["llm"]
+    llm.answers["bold"] = lambda p: (chef_with(("BBB.PA", "BUY", 10), source="n2026-11-16")
+                                     if "Décision du 2026-11-16" in p else chef_with())
+    go("2026-11-16")
+    go("2026-11-17")
+    prompt = [p for role, p in llm.calls if role == "bold"][-1]
+    assert "pas un score à maximiser" in prompt and "- BBB.PA (depuis le 2026-11-17, ouverte)" in prompt
+
+
+def test_bold_predictions_are_scored_only_once_due(tmp_path):
+    class Store:
+        def last_close(self, t, d):
+            return D(100) if d == "2026-12-01" else D(110)
+
+    journal = Journal(tmp_path)
+    pred = {"direction": "up", "move_pct": 5, "horizon_sessions": 3, "probability": 0.6}
+    journal.write_day({"date": "2026-12-01", "mode": "trading",
+                       "bold": {"chef": {"watch_predictions": [{"ticker": "aaa.pa", "prediction": pred}]}}})
+    assert bold_predictions(journal, Store(), "2026-12-03", "ETF") == []          # échéance : 04/12
+    [p] = bold_predictions(journal, Store(), "2026-12-04", "ETF")
+    assert p["ticker"] == "AAA.PA" and p["hit"] and p["return_pct"] == 10.0

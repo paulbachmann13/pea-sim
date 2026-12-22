@@ -29,6 +29,7 @@ from .llm import BudgetSkip, LLMError, claude_cli
 from .models import Order, PortfolioState
 from .money import D, cents
 from .news import NewsItem, format_news, price_reactions
+from .scorecard import bold_scorecard
 from .screener import breadth, format_table, screen, select
 
 
@@ -331,7 +332,8 @@ def run_bold(entry, *, as_of, cfg, store, instruments, rows, domains, bold: Ledg
         summ["return_pct"] = twr
     h = horizon(bold, as_of, cfg)
     btxt = {**txt, "portfolio": "\n".join(x for x in (portfolio_text(state, marks), deposits_text(bold)) if x),
-            "screener": format_table(table)}
+            "screener": format_table(table),
+            "calibration": bold_scorecard(journal, bold, store, as_of, cfg["benchmark"]["ticker"], summ["return_pct"])}
     out = {"start": bold.start_date(), "portfolio": _jsonable(summ), "executions": executions,
            "final_orders": [], "refused": []}
     recent = [x for x in (bold_digest(e) for e in journal.recent(as_of, cfg["agents"]["journal_days"])) if x]
@@ -341,7 +343,7 @@ def run_bold(entry, *, as_of, cfg, store, instruments, rows, domains, bold: Ledg
         performance=performance_text(summ, bench_summary) + f"\n(Équipe audacieuse : performance depuis son départ le {out['start']}.)",
         market=_json_text(market), news=_json_text(news), notes=kb.render_notes(list(dict.fromkeys([*held, *focus]))),
         screener=btxt["screener"], journal="\n\n".join(recent) or "(premier jour de l'équipe audacieuse)",
-        lessons=txt["lessons"], playbook=kb.render_playbook(), calibration="(pas encore suivie pour l'équipe audacieuse)",
+        lessons=txt["lessons"], playbook=kb.render_playbook(), calibration=btxt["calibration"],
         open_predictions="(non suivies)", agenda=kb.render_agenda(as_of), insights=kb.render_insights(),
         known_sources=known, rule_ids={r["id"] for r in kb.active_rules()},
         weekplan=kb.render_weekplan(as_of, cfg["weekend"]["plan_max_age_days"]),

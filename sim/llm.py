@@ -73,6 +73,7 @@ def claude_cli(prompt: str, system: str, model: str, schema: dict, cfg: dict, to
     usage = out.get("usage", {})
     meta = {
         "model": model,
+        "model_id": sorted(out.get("modelUsage") or {}),             # version(s) réellement servie(s) derrière l'alias
         "duration_s": round(time.time() - t0, 1),
         "input_tokens": sum(usage.get(k, 0) for k in
                             ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
@@ -109,7 +110,7 @@ def ask(role: str, prompt: str, system: str, schema: dict, cfg: dict, check=None
             obj, meta = llm(prompt + feedback, system, model, schema, cfg, **extra)
             metas.append({**meta, "role": role})
             if usage is not None:
-                usage.record(role=role, model=model, ok=True, tokens_in=meta.get("input_tokens", 0),
+                usage.record(role=role, model=model, model_id=meta.get("model_id"), ok=True, tokens_in=meta.get("input_tokens", 0),
                              tokens_out=meta.get("output_tokens", 0), usd=meta.get("cost_usd_equiv") or 0,
                              seconds=meta.get("duration_s", 0))
             if check:

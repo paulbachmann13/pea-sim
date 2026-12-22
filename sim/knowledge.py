@@ -46,6 +46,57 @@ def confidence(rule: dict) -> str:
     return "hypothèse"
 
 
+def evaluate_prediction(p: dict, store, as_of: str, bench: str) -> bool:
+    """Évalue une prédiction échue, au cours de clôture. False (statut « void ») si un cours manque."""
+    c0, c1 = store.last_close(p["ticker"], p["date"]), store.last_close(p["ticker"], p["target_date"])
+    if c0 is None or c1 is None:
+        p.update(status="void", resolved_on=as_of)
+        return False
+    ret = (c1 / c0 - 1) * 100
+    b0, b1 = store.last_close(bench, p["date"]), store.last_close(bench, p["target_date"])
+    move = D(p["move_pct"])
+    hit = ret >= move if p["direction"] == "up" else ret <= -move
+    p.update(status="resolved", resolved_on=as_of, return_pct=float(round(ret, 2)), hit=bool(hit),
+             bench_pct=float(round((b1 / b0 - 1) * 100, 2)) if b0 and b1 else None)
+    return True
+
+
+def calibration_of(items: list[dict]) -> dict:
+    done = [p for p in items if p["status"] == "resolved"]
+    if not done:
+        return {"n": 0}
+    n = len(done)
+    prob = sum(p["probability"] for p in done) / n
+    hits = sum(p["hit"] for p in done) / n
+    buckets = []
+    for lo, hi in ((0, .5), (.5, .6), (.6, .7), (.7, .8), (.8, 1.01)):
+        b = [p for p in done if lo <= p["probability"] < hi]
+        if b:
+            buckets.append({"range": f"{int(lo * 100)}-{min(int(hi * 100), 100)} %", "n": len(b),
+                            "announced": round(sum(p["probability"] for p in b) / len(b) * 100),
+                            "observed": round(sum(p["hit"] for p in b) / len(b) * 100)})
+    return {"n": n, "announced": round(prob * 100), "observed": round(hits * 100),
+            "brier": round(sum((p["probability"] - p["hit"]) ** 2 for p in done) / n, 3), "buckets": buckets}
+
+
+def calibration_text(items: list[dict]) -> str:
+    c = calibration_of(items)
+    if not c["n"]:
+        return "(aucune prédiction évaluée pour l'instant)"
+    gap = c["announced"] - c["observed"]
+    verdict = ("SURCONFIANT" if gap > 10 else "SOUS-CONFIANT" if gap < -10 else "plutôt bien calibré")
+    lines = [f"{c['n']} prédictions évaluées : probabilité annoncée en moyenne {c['announced']} %, "
+             f"réussite réelle {c['observed']} % → {verdict} (écart {gap:+d} points). "
+             f"Score de Brier {c['brier']} (0 = parfait, 0,25 = pile ou face)."]
+    lines += [f"- tranche {b['range']} : {b['n']} prédictions, annoncé {b['announced']} %, observé {b['observed']} %"
+              for b in c["buckets"]]
+    last = [p for p in items if p["status"] == "resolved"][-6:]
+    lines += [f"- {p.get('id') or p['date']} {p['ticker']} {'hausse' if p['direction'] == 'up' else 'baisse'} ≥ {p['move_pct']} % "
+              f"en {p['horizon_sessions']} séances, proba {round(p['probability'] * 100)} % → "
+              f"{'RÉUSSIE' if p['hit'] else 'ratée'} ({p['return_pct']:+.2f} %, ETF {p['bench_pct']} %)" for p in last]
+    return "\n".join(lines)
+
+
 class Knowledge:
     def __init__(self, root):
         self.root = Path(root)
@@ -172,54 +223,18 @@ class Knowledge:
         for p in reg["items"]:
             if p["status"] != "open" or p["target_date"] > as_of:
                 continue
-            c0, c1 = store.last_close(p["ticker"], p["date"]), store.last_close(p["ticker"], p["target_date"])
-            if c0 is None or c1 is None:
-                p.update(status="void", resolved_on=as_of)
+            if not evaluate_prediction(p, store, as_of, bench):
                 continue
-            ret = (c1 / c0 - 1) * 100
-            b0, b1 = store.last_close(bench, p["date"]), store.last_close(bench, p["target_date"])
-            move = D(p["move_pct"])
-            hit = ret >= move if p["direction"] == "up" else ret <= -move
-            p.update(status="resolved", resolved_on=as_of, return_pct=float(round(ret, 2)), hit=bool(hit),
-                     bench_pct=float(round((b1 / b0 - 1) * 100, 2)) if b0 and b1 else None)
             resolved.append(p)
         if resolved:
             self._save("predictions.json", reg)
         return resolved
 
     def calibration(self) -> dict:
-        done = [p for p in self.predictions()["items"] if p["status"] == "resolved"]
-        if not done:
-            return {"n": 0}
-        n = len(done)
-        prob = sum(p["probability"] for p in done) / n
-        hits = sum(p["hit"] for p in done) / n
-        buckets = []
-        for lo, hi in ((0, .5), (.5, .6), (.6, .7), (.7, .8), (.8, 1.01)):
-            b = [p for p in done if lo <= p["probability"] < hi]
-            if b:
-                buckets.append({"range": f"{int(lo * 100)}-{min(int(hi * 100), 100)} %", "n": len(b),
-                                "announced": round(sum(p["probability"] for p in b) / len(b) * 100),
-                                "observed": round(sum(p["hit"] for p in b) / len(b) * 100)})
-        return {"n": n, "announced": round(prob * 100), "observed": round(hits * 100),
-                "brier": round(sum((p["probability"] - p["hit"]) ** 2 for p in done) / n, 3), "buckets": buckets}
+        return calibration_of(self.predictions()["items"])
 
     def render_calibration(self) -> str:
-        c = self.calibration()
-        if not c["n"]:
-            return "(aucune prédiction évaluée pour l'instant)"
-        gap = c["announced"] - c["observed"]
-        verdict = ("SURCONFIANT" if gap > 10 else "SOUS-CONFIANT" if gap < -10 else "plutôt bien calibré")
-        lines = [f"{c['n']} prédictions évaluées : probabilité annoncée en moyenne {c['announced']} %, "
-                 f"réussite réelle {c['observed']} % → {verdict} (écart {gap:+d} points). "
-                 f"Score de Brier {c['brier']} (0 = parfait, 0,25 = pile ou face)."]
-        lines += [f"- tranche {b['range']} : {b['n']} prédictions, annoncé {b['announced']} %, observé {b['observed']} %"
-                  for b in c["buckets"]]
-        last = [p for p in self.predictions()["items"] if p["status"] == "resolved"][-6:]
-        lines += [f"- {p['id']} {p['ticker']} {'hausse' if p['direction'] == 'up' else 'baisse'} ≥ {p['move_pct']} % "
-                  f"en {p['horizon_sessions']} séances, proba {round(p['probability'] * 100)} % → "
-                  f"{'RÉUSSIE' if p['hit'] else 'ratée'} ({p['return_pct']:+.2f} %, ETF {p['bench_pct']} %)" for p in last]
-        return "\n".join(lines)
+        return calibration_text(self.predictions()["items"])
 
     def open_predictions_text(self) -> str:
         items = [p for p in self.predictions()["items"] if p["status"] == "open"]
