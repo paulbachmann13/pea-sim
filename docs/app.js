@@ -1,6 +1,6 @@
 ﻿"use strict";
 
-const APP_VERSION = "2.8.0";        // à garder identique à VERSION dans sw.js
+const APP_VERSION = "2.8.1";        // à garder identique à VERSION dans sw.js
 const SUPABASE = {
   url: "https://gwsomltfixhoikwkpqmd.supabase.co",
   key: "sb_publishable_ZtC6h8l38XYDa8WXo1-Zmw_tIrTIhmh",   // clé publique, lecture seule
@@ -209,11 +209,8 @@ function toggleSeries(k) {
 function renderChart() {
   const books = state.summary.books, hidden = hiddenSet(), since = boldSince();
   const all = ORDER.filter((k) => books[k]?.series.length).map((k) => ({
-    key: k, pts: books[k].series.map((p) => {
-      const v = p.twr ?? (p.total / books[k].deposits - 1) * 100;
-      // l'audacieuse part plus tard : sa courbe démarre au niveau de l'équipe ce jour-là, pour comparer les pentes
-      return { d: p.date, v: k === "bold" && since ? ((1 + since.a0 / 100) * (1 + v / 100) - 1) * 100 : v };
-    }),
+    // chaque courbe part de 0 % à son propre départ (l'audacieuse : le 8 déc.) ; l'écart à période égale est dans la tuile
+    key: k, pts: books[k].series.map((p) => ({ d: p.date, v: p.twr ?? (p.total / books[k].deposits - 1) * 100 })),
   }));
   const series = all.filter((s) => !hidden.has(s.key));
   const dates = [...new Set(series.flatMap((s) => s.pts.map((p) => p.d)))].sort();
@@ -240,7 +237,7 @@ function renderChart() {
   }).join("");
   $("#chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Performance des portefeuilles">${grid}${lines}</svg>`;
   $("#legend").innerHTML = all.map((s) => {
-    const v = s.key === "bold" && since ? since.bold : s.pts.at(-1).v;
+    const v = s.pts.at(-1).v;
     return `<button class="lg ${hidden.has(s.key) ? "off" : ""}" data-k="${s.key}" style="--c:${css("--s-" + s.key)}" aria-pressed="${!hidden.has(s.key)}">
       ${SHORT[s.key]} <b class="${cls(v)}">${pct(v)}</b>${s.key === "bold" && since ? ` <span class="muted">depuis le ${fmtDate(since.start)}</span>` : ""}</button>`;
   }).join("") + `<span class="muted small lg-hint">touche un nom pour l'afficher ou le masquer</span>`;
