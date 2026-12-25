@@ -176,6 +176,7 @@ def trading_run(env: Env, now, today, force, llm, refresh, fetch, fetch_hist=fet
     blocked = {i.ticker for i in issues if i.blocking and i.ticker in held}
     core = {t for b in ("agents", "agents_lowcost", "benchmark", "bold") for t in env.ledgers[b].state().positions}
     core |= {o["ticker"] for p in (pending, pending_bold) for o in (p or {}).get("orders", [])}
+    blocked = {t for t in blocked if not mc.exchange_closed(t, today)}   # place fermée : pas de cours attendu
     if blocked & core:                                                  # ce qui touche aux agents ou à l'ETF Monde
         warnings.append(f"cours manquants aujourd'hui : {', '.join(sorted(blocked & core))}")
     if blocked - core:                                                  # portefeuilles aléatoires : dernier cours connu

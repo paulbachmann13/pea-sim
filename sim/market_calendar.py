@@ -22,6 +22,16 @@ def _ts(d) -> pd.Timestamp:
     return pd.Timestamp(d).normalize()
 
 
+# Places dont les jours fériés diffèrent de Paris (ex. Milan fermée les 24 et 31 décembre)
+_OTHER_PLACES = {"MI": "XMIL", "IR": "XDUB"}
+
+
+def exchange_closed(ticker: str, d: date | str) -> bool:
+    """La place du titre est-elle fermée ce jour-là ? (seulement pour les places au calendrier différent de Paris)"""
+    code = _OTHER_PLACES.get(ticker.rsplit(".", 1)[-1])
+    return bool(code) and not xcals.get_calendar(code).is_session(_ts(d))
+
+
 def is_trading_day(d: date | str) -> bool:
     return bool(_cal().is_session(_ts(d)))
 
